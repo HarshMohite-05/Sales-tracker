@@ -52,7 +52,7 @@ import RescheduleTaskModal from '@/components/modals/RescheduleTaskModal';
 import { useRecordFilters } from '@/components/ui/RecordFilter';
 import RecordSearch from '@/components/ui/RecordSearch';
 
-const CLIENT_TABS = ['overview', 'enquiries', 'activities', 'tasks', 'proposals', 'orders', 'payments', 'execution', 'comments', 'audit'] as const;
+const CLIENT_TABS = ['overview', 'enquiries', 'tasks', 'proposals', 'orders', 'payments', 'execution', 'comments', 'audit'] as const;
 type ClientTab = typeof CLIENT_TABS[number];
 
 export default function ClientProfilePage({
@@ -460,7 +460,6 @@ export default function ClientProfilePage({
           {[
             { key: 'overview', label: 'Overview' },
             { key: 'enquiries', label: `Requirements (${client.enquiries?.length || 0})` },
-            { key: 'activities', label: `Activities (${client.activities?.length || 0})` },
             { key: 'tasks', label: `Follow-ups (${client.tasks?.length || 0})` },
             { key: 'proposals', label: `Quotations (${client.quotations?.length || 0})` },
             { key: 'orders', label: `Orders (${client.orders?.length || 0})` },
@@ -549,7 +548,6 @@ export default function ClientProfilePage({
               <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className="font-bold text-sm text-slate-900">Recent Activity</h3>
-                  <button type="button" onClick={() => openTab('activities')} className="text-xs font-semibold text-sky-700 hover:underline">View all</button>
                 </div>
                 <div className="space-y-3">
                   {!client.activities?.length && <p className="text-xs text-slate-500">No activity recorded yet.</p>}
@@ -644,42 +642,6 @@ export default function ClientProfilePage({
               </button>
             </div>
             {renderRequirements(true)}
-          </div>
-        )}
-
-        {/* Tab 3: Activities History */}
-        {activeTab === 'activities' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-sm text-slate-900">Activities</h3>
-              <button
-                onClick={() => setShowLogActivity(true)}
-                className="bg-sky-600 text-white text-xs font-semibold px-3 py-1.5 rounded-xl shadow-xs"
-              >
-                Log Call/Visit
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              {client.activities?.map((act: any) => (
-                <div key={act.id} className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                    <span className="font-bold text-navy-900">
-                      {humanize(act.activityType)} · {humanize(act.discussionType)}
-                      {act.enquiry && <span className="font-semibold text-slate-500"> · {act.enquiry.title}</span>}
-                    </span>
-                    <span>{formatDateTime(act.activityDate)} | By {act.salesperson.name}</span>
-                  </div>
-                  <p className="font-semibold text-slate-900 mt-1">{act.outcome}</p>
-                  <p className="text-slate-700 mt-1 leading-relaxed">{act.keyPoints}</p>
-                  {act.nextAction && (
-                    <div className="mt-2 pt-2 border-t border-slate-200 text-[11px] text-sky-800">
-                      <strong>Next Action Scheduled:</strong> {act.nextAction} ({formatDate(act.nextActionDate)})
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
           </div>
         )}
 
