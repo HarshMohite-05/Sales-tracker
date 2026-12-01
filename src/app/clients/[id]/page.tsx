@@ -886,6 +886,7 @@ export default function ClientProfilePage({
             enquiries={clientData.enquiries || []}
             quotations={clientData.quotations || []}
             isDirector={isDirector}
+            currentUserId={myId}
             focusEnquiryId={notesFocus}
             onPosted={loadClientData}
           />

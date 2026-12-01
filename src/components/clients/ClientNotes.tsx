@@ -12,6 +12,7 @@ interface ClientNotesProps {
   enquiries: any[];
   quotations: any[];
   isDirector: boolean;
+  currentUserId?: string | null; // a note's author can edit it; directors can edit any
   // Requirement whose notes to show first, e.g. opened from a requirement card
   focusEnquiryId?: string | null;
   onPosted: () => void;
@@ -38,6 +39,7 @@ export default function ClientNotes({
   enquiries,
   quotations,
   isDirector,
+  currentUserId,
   focusEnquiryId,
   onPosted,
 }: ClientNotesProps) {
@@ -114,7 +116,12 @@ export default function ClientNotes({
                 </div>
                 <div className="p-3 space-y-2">
                   {byEnquiry.get(e.id)!.map((n) => (
-                    <NoteItem key={n.id} note={n} tone="sky" />
+                    <EditableNote
+                      key={n.id}
+                      note={n}
+                      canEdit={isDirector || (!!currentUserId && n.director?.id === currentUserId)}
+                      onSaved={onPosted}
+                    />
                   ))}
                 </div>
               </div>
@@ -146,6 +153,81 @@ export function NoteItem({ note, tone, compact = false }: { note: any; tone: 'am
         </span>
       </div>
       <p className={`text-slate-800 mt-1 whitespace-pre-line ${compact ? 'line-clamp-2' : ''}`}>{note.instruction}</p>
+    </div>
+  );
+}
+
+// A requirement note with Edit for its author (and directors)
+function EditableNote({ note, canEdit, onSaved }: { note: any; canEdit: boolean; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(note.instruction);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    if (!text.trim()) return setError('Write the note');
+    setSaving(true);
+    try {
+      const res = await fetch('/api/comments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: note.id, instruction: text.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save the note');
+      setEditing(false);
+      onSaved();
+    } catch (err: any) {
+      setError(err.message);
+    }
+    setSaving(false);
+  }
+
+  if (!editing) {
+    return (
+      <div className="relative group/note">
+        <NoteItem note={note} tone="sky" />
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              setText(note.instruction);
+              setEditing(true);
+            }}
+            className="absolute bottom-2 right-3 flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-900"
+          >
+            <Pencil className="h-3 w-3" />
+            Edit
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2 rounded-xl border border-sky-200 bg-sky-50/50 p-3 text-xs">
+      <textarea
+        rows={3}
+        value={text}
+        onChange={(e) => setText(capitalizeFirst(e.target.value))}
+        className="w-full border border-slate-300 rounded-xl px-3 py-2 bg-white focus:ring-2 focus:ring-sky-500"
+        autoFocus
+      />
+      {error && <p className="font-semibold text-rose-700">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={() => setEditing(false)} className="px-3 py-1.5 font-semibold text-slate-600 hover:text-slate-800">
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving}
+          className="bg-navy-900 hover:bg-navy-800 text-white px-4 py-1.5 rounded-xl font-semibold disabled:opacity-60"
+        >
+          {saving ? 'Saving...' : 'Save'}
+        </button>
+      </div>
     </div>
   );
 }
