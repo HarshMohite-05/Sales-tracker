@@ -135,7 +135,7 @@ export function NoteItem({ note, tone, compact = false }: { note: any; tone: 'am
       <div className="flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-slate-500">
         <span>
           <strong className="text-slate-700">{note.director?.name}</strong>
-          {note.targetSalesperson?.name && <> → {note.targetSalesperson.name}</>}
+          {note.targetSalesperson?.name && note.targetSalesperson.id !== note.director?.id && <> → {note.targetSalesperson.name}</>}
           {note.entityType === 'QUOTATION' && <> · on the quotation</>}
         </span>
         <span>

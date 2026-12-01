@@ -15,13 +15,14 @@ import {
 interface QuotationTermsProps {
   quotation: any; // with versions included
   versionNumber?: number; // defaults to the current version
+  afterProduct?: React.ReactNode; // shown between the product and the amount, e.g. the requirement's notes
 }
 
 /**
  * A quotation version's product, amount, payment terms, transportation and remark.
  * Whatever changed from the previous revision is shown in bold.
  */
-export default function QuotationTerms({ quotation, versionNumber = quotation.currentVersionNumber }: QuotationTermsProps) {
+export default function QuotationTerms({ quotation, versionNumber = quotation.currentVersionNumber, afterProduct }: QuotationTermsProps) {
   const versions: any[] = quotation.versions || [];
   const version = versions.find((v) => v.versionNumber === versionNumber) || quotation;
   // Nearest earlier version, in case a revision in between was deleted
@@ -46,6 +47,7 @@ export default function QuotationTerms({ quotation, versionNumber = quotation.cu
   return (
     <div className="space-y-0.5 text-slate-600">
       {terms.product && <p className={weight('product')}>{terms.product}</p>}
+      {afterProduct}
       <p>
         {Number(version.taxAmount) > 0 && (
           <span className="text-slate-500">

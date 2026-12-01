@@ -76,6 +76,23 @@ export default function RequirementCard({
     ...(enquiry.stageHistory || []).map((h: any) => ({ kind: 'stage', date: h.createdAt, item: h })),
   ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
+  // This requirement's notes: the latest, with a link to all of them. Shown near the top of the card,
+  // under the quotation number (or under the stages when there is no quotation yet).
+  const notesBlock =
+    notes.length > 0 ? (
+      <div className="mt-2 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Notes ({notes.length})</span>
+          {onOpenNotes && (
+            <button onClick={onOpenNotes} className="text-[11px] font-semibold text-sky-700 hover:text-sky-900">
+              {notes.length > 1 ? `View all ${notes.length}` : 'Open in Notes'}
+            </button>
+          )}
+        </div>
+        <NoteItem note={notes[0]} tone="sky" compact />
+      </div>
+    ) : null;
+
   async function saveFollowUp() {
     setFollowUpError(null);
     if (!followUpText.trim()) {
@@ -202,6 +219,9 @@ export default function RequirementCard({
         </p>
       )}
 
+      {/* No quotation yet: notes sit under the stages */}
+      {!quotation && notesBlock}
+
       {/* This requirement's quotation */}
       {quotation ? (
         <div className="mt-3 rounded-lg p-2.5 border border-sky-100 bg-sky-50/50">
@@ -213,7 +233,7 @@ export default function RequirementCard({
           <span className="text-slate-500">{humanize(quotation.approvalStatus)}</span>
         </div>
         <div className="mt-1">
-          <QuotationTerms quotation={quotation} />
+          <QuotationTerms quotation={quotation} afterProduct={notesBlock && <div className="pb-1">{notesBlock}</div>} />
         </div>
         {onEditQuotation && (
           <div className="mt-1.5">
@@ -371,21 +391,6 @@ export default function RequirementCard({
           )}
         </div>
       </div>
-
-      {/* This requirement's notes: the latest, with a link to all of them */}
-      {notes.length > 0 && (
-        <div className="mt-3 space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Notes ({notes.length})</span>
-            {onOpenNotes && (
-              <button onClick={onOpenNotes} className="text-[11px] font-semibold text-sky-700 hover:text-sky-900">
-                {notes.length > 1 ? `View all ${notes.length}` : 'Open in Notes'}
-              </button>
-            )}
-          </div>
-          <NoteItem note={notes[0]} tone="sky" compact />
-        </div>
-      )}
 
       {/* Actions */}
       <div className="mt-3 flex flex-wrap items-center gap-2">
