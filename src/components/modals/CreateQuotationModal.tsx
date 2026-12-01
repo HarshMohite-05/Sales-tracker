@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { formatINR } from '@/lib/utils';
 import { X, FileText, Plus, Trash2 } from 'lucide-react';
+import { capitalizeFirst } from '@/lib/textFormat';
 import {
   TRANSPORTATION_OPTIONS,
   amountInWords,
@@ -10,6 +11,7 @@ import {
   formatAmountInput,
   PAYMENT_STAGE_OPTIONS,
   fixedPaymentText,
+  partFixedPaymentText,
   isFixedPayment,
   formatPaymentStages,
   formatQuotationNumber,
@@ -103,11 +105,22 @@ export default function CreateQuotationModal({
   // GST on top of the price: 18% for a new quotation, as saved for a revision
   const [gstPercent, setGstPercent] = useState(String(prefill ? prefill.gstPercent : DEFAULT_GST_PERCENT));
   // Payment terms are either stages adding up to 100%, or the full amount a fixed number of days later
-  const prefillFixed = isFixedPayment(prefill?.paymentStages) ? prefill!.paymentStages![0] : null;
-  const [paymentMode, setPaymentMode] = useState<'STAGES' | 'FIXED'>(prefillFixed ? 'FIXED' : 'STAGES');
+  // Fixed terms are a full payment after some days, or partial payments each after its own days
+  const prefillFixedStages = isFixedPayment(prefill?.paymentStages) ? prefill!.paymentStages! : null;
+  const prefillFixed = prefillFixedStages?.length === 1 ? prefillFixedStages[0] : null;
+  const [paymentMode, setPaymentMode] = useState<'STAGES' | 'FIXED'>(prefillFixedStages ? 'FIXED' : 'STAGES');
+  const [fixedKind, setFixedKind] = useState<'FULL' | 'PARTIAL'>(prefillFixedStages && !prefillFixed ? 'PARTIAL' : 'FULL');
   const [creditDays, setCreditDays] = useState(prefillFixed ? String(prefillFixed.creditDays) : '30');
+  const [parts, setParts] = useState<{ percent: string; days: string }[]>(() =>
+    prefillFixedStages && !prefillFixed
+      ? prefillFixedStages.map((p) => ({ percent: String(p.percent), days: String(p.creditDays) }))
+      : [
+          { percent: '50', days: '30' },
+          { percent: '50', days: '60' },
+        ]
+  );
   const [stages, setStages] = useState<StageInput[]>(() => {
-    if (prefill?.paymentStages?.length && !prefillFixed) {
+    if (prefill?.paymentStages?.length && !prefillFixedStages) {
       return prefill.paymentStages.map((st) => toStageInput(String(st.percent), st.description));
     }
     // Older quotations have free-text terms: keep the text and let the salesperson add percentages
@@ -142,10 +155,20 @@ export default function CreateQuotationModal({
   const filledStages = stages.filter((st) => st.percent !== '' || st.choice);
   const stagesTotal = filledStages.reduce((sum, st) => sum + (parseFloat(st.percent) || 0), 0);
   const creditDaysValue = parseInt(creditDays, 10);
+  const partsTotal = Math.round(parts.reduce((sum, p) => sum + (parseFloat(p.percent) || 0), 0) * 100) / 100;
+  const partialFixed = paymentMode === 'FIXED' && fixedKind === 'PARTIAL';
   // Payment terms as they will be saved and shown
   const paymentTermsText =
     paymentMode === 'FIXED'
-      ? creditDaysValue > 0
+      ? fixedKind === 'PARTIAL'
+        ? formatPaymentStages(
+            parts.map((p) => ({
+              percent: parseFloat(p.percent) || 0,
+              description: partFixedPaymentText(parseInt(p.days, 10) || 0),
+              creditDays: parseInt(p.days, 10) || 0,
+            }))
+          )
+        : creditDaysValue > 0
         ? fixedPaymentText(creditDaysValue)
         : ''
       : formatPaymentStages(filledStages.map((st) => ({ percent: parseFloat(st.percent) || 0, description: stageText(st) })));
@@ -173,8 +196,21 @@ export default function CreateQuotationModal({
       if (!(priceValue > 0)) throw new Error('Enter a price greater than zero');
       if (Number.isNaN(gstValue) || gstValue < 0 || gstValue > 28) throw new Error('GST must be between 0% and 28%');
       if (!transportation) throw new Error('Choose transportation');
-      if (paymentMode === 'FIXED' && !(Number.isInteger(creditDaysValue) && creditDaysValue > 0 && creditDaysValue <= 365)) {
+      if (paymentMode === 'FIXED' && fixedKind === 'FULL' && !(Number.isInteger(creditDaysValue) && creditDaysValue > 0 && creditDaysValue <= 365)) {
         throw new Error('Fixed payment: enter the number of days (1 to 365)');
+      }
+      if (partialFixed) {
+        parts.forEach((p, i) => {
+          const percent = parseFloat(p.percent);
+          const days = parseInt(p.days, 10);
+          if (!(percent > 0 && percent < 100)) throw new Error(`Partial payment ${i + 1}: enter a percentage between 1 and 99`);
+          if (!(days > 0 && days <= 365)) throw new Error(`Partial payment ${i + 1}: enter the number of days (1 to 365)`);
+        });
+        if (parts.length < 2) throw new Error('Add at least two partial payments, or choose Full payment');
+        if (Math.abs(partsTotal - 100) > 0.001) throw new Error(`Partial payments add up to ${partsTotal}%. They must add up to 100%.`);
+        if (new Set(parts.map((p) => parseInt(p.days, 10))).size !== parts.length) {
+          throw new Error('Give each partial payment a different number of days');
+        }
       }
       if (paymentMode === 'STAGES') filledStages.forEach((st, i) => {
         if (!(parseFloat(st.percent) > 0)) throw new Error(`Payment stage ${i + 1}: enter the percentage`);
@@ -199,7 +235,9 @@ export default function CreateQuotationModal({
         gstPercent: gstValue || 0,
         paymentStages:
           paymentMode === 'FIXED'
-            ? [{ percent: 100, description: paymentTermsText, creditDays: creditDaysValue }]
+            ? fixedKind === 'PARTIAL'
+              ? parts.map((p) => ({ percent: parseFloat(p.percent), creditDays: parseInt(p.days, 10) }))
+              : [{ percent: 100, description: paymentTermsText, creditDays: creditDaysValue }]
             : filledStages.map((st) => ({ percent: parseFloat(st.percent), description: stageText(st) })),
         transportation,
         remarks,
@@ -238,11 +276,12 @@ export default function CreateQuotationModal({
   // A stage row is bold when it differs from the same row in the previous version
   const stageEdited = (index: number) => {
     if (!prefill) return false;
-    const before = prefillFixed ? undefined : prefill.paymentStages?.[index];
+    const before = prefillFixedStages ? undefined : prefill.paymentStages?.[index];
     const now = stages[index];
     return !before || String(before.percent) !== now.percent || before.description.trim() !== stageText(now);
   };
-  const editedClass = (key: string) => (edited[key] ? 'font-bold text-slate-900' : 'font-normal');
+  // Changed fields are bold and highlighted while revising
+  const editedClass = (key: string) => (edited[key] ? 'font-bold text-slate-900 bg-amber-50 border-amber-400' : 'font-normal');
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 md:p-6 overflow-y-auto">
@@ -310,7 +349,7 @@ export default function CreateQuotationModal({
                     {isEdit
                       ? 'Editing this version in place; no new revision is made.'
                       : `Revision of ${formatQuotationNumber(existingQuotation.quotationNumber, existingQuotation.currentVersionNumber)}.`}{' '}
-                    Fields you change show in bold.
+                    Fields you change are highlighted.
                   </p>
                 </div>
               ) : (
@@ -333,7 +372,7 @@ export default function CreateQuotationModal({
                 {isEdit && (
                   <p className="text-[11px] text-slate-500 mt-1">
                     Editing the original in place; no new revision is made. Changing the number renames all its revisions.
-                    Fields you change show in bold.
+                    Fields you change are highlighted.
                   </p>
                 )}
                 </div>
@@ -347,7 +386,7 @@ export default function CreateQuotationModal({
                 rows={2}
                 placeholder="e.g. 5 m³/hr RO plant with pre-treatment"
                 value={product}
-                onChange={(e) => setProduct(e.target.value)}
+                onChange={(e) => setProduct(capitalizeFirst(e.target.value))}
                 className={`w-full border border-slate-300 rounded-lg px-2.5 py-1.5 ${editedClass('product')}`}
                 required
               />
@@ -389,7 +428,9 @@ export default function CreateQuotationModal({
                 </div>
                 {priceValue > 0 && (
                   <span className="text-slate-600">
-                    {formatINR(priceValue)} + GST {formatINR(gstAmount)} = <strong className="text-slate-900">{formatINR(totalWithGst)}</strong>
+                    <span className={edited.price ? 'font-bold text-slate-900 bg-amber-100 rounded px-1' : ''}>{formatINR(priceValue)}</span> +{' '}
+                    <span className={edited.price || edited.gst ? 'font-bold text-slate-900 bg-amber-100 rounded px-1' : ''}>GST {formatINR(gstAmount)}</span> ={' '}
+                    <strong className={`text-slate-900 ${edited.price || edited.gst ? 'bg-amber-100 rounded px-1' : ''}`}>{formatINR(totalWithGst)}</strong>
                   </span>
                 )}
               </div>
@@ -419,21 +460,102 @@ export default function CreateQuotationModal({
                 ))}
               </div>
               {paymentMode === 'FIXED' ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-semibold text-slate-700">Full payment</span>
-                  <span className="text-slate-600">after</span>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={creditDays}
-                    onChange={(e) => setCreditDays(e.target.value.replace(/\D/g, '').slice(0, 3))}
-                    className={`w-16 border border-slate-300 rounded-lg px-2 py-1.5 text-right ${editedClass('paymentTerms')}`}
-                    aria-label="Days"
-                  />
-                  <span className="text-slate-600">days</span>
-                  <span className="basis-full text-[11px] text-slate-500">
-                    Due this many days after Delivery &amp; Invoice Raised is saved in the order&apos;s Execution
-                  </span>
+                <div className="space-y-2 rounded-lg border border-slate-200 p-2.5">
+                  <div className="flex flex-wrap gap-1 rounded-lg bg-slate-100 p-1 w-fit" role="radiogroup" aria-label="Fixed payment type">
+                    {([
+                      ['FULL', 'Full payment'],
+                      ['PARTIAL', 'Partial payment'],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={fixedKind === value}
+                        onClick={() => setFixedKind(value)}
+                        className={`px-3 py-1 rounded-md font-semibold transition ${
+                          fixedKind === value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {fixedKind === 'FULL' ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-slate-700">100% payment</span>
+                      <span className="text-slate-600">after</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={creditDays}
+                        onChange={(e) => setCreditDays(e.target.value.replace(/\D/g, '').slice(0, 3))}
+                        className={`w-16 border border-slate-300 rounded-lg px-2 py-1.5 text-right ${editedClass('paymentTerms')}`}
+                        aria-label="Days"
+                      />
+                      <span className="text-slate-600">days</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {parts.map((p, i) => (
+                        <div key={i} className="flex flex-wrap items-center gap-2">
+                          <div className="flex items-stretch">
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              placeholder="50"
+                              value={p.percent}
+                              onChange={(e) =>
+                                setParts(parts.map((x, j) => (j === i ? { ...x, percent: cleanAmountInput(e.target.value).slice(0, 5) } : x)))
+                              }
+                              className={`w-14 border border-slate-300 rounded-l-lg px-2 py-1.5 text-right ${editedClass('paymentTerms')}`}
+                              aria-label={`Partial payment ${i + 1} percentage`}
+                            />
+                            <span className="px-2 py-1.5 rounded-r-lg bg-slate-100 border border-l-0 border-slate-300 font-semibold text-slate-600">%</span>
+                          </div>
+                          <span className="text-slate-600">after</span>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={p.days}
+                            onChange={(e) => setParts(parts.map((x, j) => (j === i ? { ...x, days: e.target.value.replace(/\D/g, '').slice(0, 3) } : x)))}
+                            className={`w-16 border border-slate-300 rounded-lg px-2 py-1.5 text-right ${editedClass('paymentTerms')}`}
+                            aria-label={`Partial payment ${i + 1} days`}
+                          />
+                          <span className="text-slate-600">days</span>
+                          <button
+                            type="button"
+                            onClick={() => setParts(parts.filter((_, j) => j !== i))}
+                            disabled={parts.length <= 2}
+                            className="text-slate-500 hover:text-rose-500 p-1 disabled:opacity-30"
+                            aria-label={`Remove partial payment ${i + 1}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))}
+                      <div className="flex items-center justify-between">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            // The new part starts with whatever is left to reach 100%
+                            const left = Math.max(Math.round((100 - partsTotal) * 100) / 100, 0);
+                            const lastDays = parseInt(parts[parts.length - 1]?.days, 10) || 0;
+                            setParts([...parts, { percent: left > 0 ? String(left) : '', days: String(lastDays + 30) }]);
+                          }}
+                          className="text-sky-700 hover:text-sky-900 font-semibold flex items-center space-x-1"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Add payment</span>
+                        </button>
+                        <span className={`text-[11px] font-semibold ${Math.abs(partsTotal - 100) <= 0.001 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          Total {partsTotal}%{Math.abs(partsTotal - 100) <= 0.001 ? '' : ` (${Math.round((100 - partsTotal) * 100) / 100}% left to reach 100%)`}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                  <p className="text-[11px] text-slate-500">
+                    Days are counted from when Delivery &amp; Invoice Raised is saved in the order&apos;s Execution
+                  </p>
                 </div>
               ) : (
               <>
@@ -448,7 +570,7 @@ export default function CreateQuotationModal({
                         value={st.percent}
                         onChange={(e) => updateStage(i, 'percent', cleanAmountInput(e.target.value).slice(0, 6))}
                         className={`w-14 border border-slate-300 rounded-l-lg px-2 py-1.5 text-right ${
-                          stageEdited(i) ? 'font-bold text-slate-900' : 'font-normal'
+                          stageEdited(i) ? 'font-bold text-slate-900 bg-amber-50 border-amber-400' : 'font-normal'
                         }`}
                       />
                       <span className="px-2 py-1.5 rounded-r-lg bg-slate-100 border border-l-0 border-slate-300 font-semibold text-slate-600">
@@ -460,7 +582,7 @@ export default function CreateQuotationModal({
                         value={st.choice}
                         onChange={(e) => updateStage(i, 'choice', e.target.value)}
                         className={`flex-1 min-w-0 border border-slate-300 rounded-lg px-2 py-1.5 bg-white ${
-                          stageEdited(i) ? 'font-bold text-slate-900' : 'font-normal'
+                          stageEdited(i) ? 'font-bold text-slate-900 bg-amber-50 border-amber-400' : 'font-normal'
                         }`}
                       >
                         <option value="">Select...</option>
@@ -478,7 +600,7 @@ export default function CreateQuotationModal({
                           value={st.other}
                           onChange={(e) => updateStage(i, 'other', e.target.value)}
                           className={`flex-1 min-w-0 border border-slate-300 rounded-lg px-2.5 py-1.5 ${
-                            stageEdited(i) ? 'font-bold text-slate-900' : 'font-normal'
+                            stageEdited(i) ? 'font-bold text-slate-900 bg-amber-50 border-amber-400' : 'font-normal'
                           }`}
                           autoFocus
                         />
@@ -544,7 +666,7 @@ export default function CreateQuotationModal({
               <textarea id="modals-CreateQuotationModal-field-3"
                 rows={2}
                 value={remarks}
-                onChange={(e) => setRemarks(e.target.value)}
+                onChange={(e) => setRemarks(capitalizeFirst(e.target.value))}
                 className={`w-full border border-slate-300 rounded-lg px-2.5 py-1.5 ${editedClass('remarks')}`}
               />
             </div>

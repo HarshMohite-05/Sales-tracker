@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Search, AlertCircle, ChevronDown, ChevronUp, Check, Save } from 'lucide-react';
+import { X, Search, AlertCircle, Plus, Trash2, Save } from 'lucide-react';
 import RequirementTypeField from '@/components/clients/RequirementTypeField';
 import { cleanAmountInput, formatAmountInput } from '@/lib/quotation';
 import { DEFAULT_INDUSTRY_SEGMENTS } from '@/lib/industries';
-import { ENQUIRY_STAGES, stageLabel } from '@/lib/utils';
+import { stageLabel } from '@/lib/utils';
+import { INDIAN_STATES } from '@/lib/indianStates';
+import { capitalizeFirst, capitalizeWords, mobileError, mobileInput } from '@/lib/textFormat';
 import { suggestClientCode, normalizeClientCode, clientCodeError } from '@/lib/clientCode';
 
 interface AddClientModalProps {
@@ -28,7 +30,6 @@ export default function AddClientModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [duplicateWarning, setDuplicateWarning] = useState<any[] | null>(null);
-  const [showAdvanced, setShowAdvanced] = useState(false);
 
   // Form Fields
   // Section A: Client Details
@@ -41,16 +42,18 @@ export default function AddClientModal({
 
   // Section B: Requirement and Discussion
   const [clientRequirement, setClientRequirement] = useState('');
-  const [requirementCategories, setRequirementCategories] = useState<string[]>(['PLANT']);
+  // Nothing ticked until the salesperson picks the type
+  const [requirementCategories, setRequirementCategories] = useState<string[]>([]);
   const [requirementCategoryOther, setRequirementCategoryOther] = useState('');
   const [requirementValue, setRequirementValue] = useState('');
   const [requirementDetails, setRequirementDetails] = useState('');
-  const [stageOfLead, setStageOfLead] = useState('NEW');
+  // A new requirement always starts at the Enquiry stage
+  const stageOfLead = 'NEW';
   const [typeOfActivity, setTypeOfActivity] = useState('CALL');
   const [callOutcome, setCallOutcome] = useState('Connected - Discussion Held');
   const [meetingType, setMeetingType] = useState('INTRODUCTORY');
+  // Main discussion points: what was discussed and any remarks, in one box
   const [keyDiscussionPoints, setKeyDiscussionPoints] = useState('');
-  const [remarks, setRemarks] = useState('');
 
   // Section C: Next Follow-up
   const [nextAction, setNextAction] = useState('');
@@ -67,8 +70,10 @@ export default function AddClientModal({
   const [leadSource, setLeadSource] = useState('Direct Inbound');
   const [referredBy, setReferredBy] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
-  const [siteAddress, setSiteAddress] = useState('');
-  const [state, setState] = useState('Maharashtra');
+  // One or more sites, each with its own address, city and state
+  const [sites, setSites] = useState<{ address: string; city: string; state: string }[]>([
+    { address: '', city: '', state: 'Maharashtra' },
+  ]);
   const [gstin, setGstin] = useState('');
 
   // Existing Client search & auto-fill
@@ -207,7 +212,11 @@ export default function AddClientModal({
     setDuplicateWarning(null);
   }
 
-  async function handleSubmit(saveMode: 'WITH_FOLLOWUP' | 'CLIENT_ONLY') {
+  // One Save: with the discussion and follow-up when any of it is filled in, otherwise just the client / requirement
+  const hasFollowUp = !!(nextAction.trim() || nextActionDate || keyDiscussionPoints.trim());
+
+  async function handleSubmit() {
+    const saveMode: 'WITH_FOLLOWUP' | 'CLIENT_ONLY' = hasFollowUp ? 'WITH_FOLLOWUP' : 'CLIENT_ONLY';
     setError(null);
     setLoading(true);
 
@@ -217,6 +226,24 @@ export default function AddClientModal({
       }
       if (!clientName.trim()) {
         throw new Error('Client / Company Name is required');
+      }
+
+      // A new client needs every detail except the GSTIN
+      if (!selectedExistingId) {
+        if (!industrySegment || (industrySegment === 'Other' && !customIndustry.trim())) throw new Error('Choose the industry');
+        if (!contactPerson.trim()) throw new Error('Enter the contact person');
+        if (!location.trim()) throw new Error('Enter the city');
+        const mobileProblem = mobileError(mobileNumber, 'Mobile');
+        if (mobileProblem) throw new Error(mobileProblem);
+        if (!emailAddress.trim()) throw new Error('Enter the email');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailAddress.trim())) throw new Error('Enter a valid email');
+        if (!clientType) throw new Error('Choose the client type');
+        if (!contactDesignation.trim()) throw new Error('Enter the contact designation');
+        sites.forEach((site, i) => {
+          const which = sites.length > 1 ? `Site ${i + 1}: ` : '';
+          if (!site.address.trim()) throw new Error(`${which}enter the site address`);
+          if (!site.state.trim()) throw new Error(`${which}choose the state`);
+        });
       }
 
       if (!selectedExistingId) {
@@ -236,8 +263,11 @@ export default function AddClientModal({
         throw new Error('Type in what the "Other" requirement is');
       }
 
-      if (saveMode === 'WITH_FOLLOWUP' && nextAction && !nextActionDate) {
-        throw new Error('A deadline date and time is required when creating a next action');
+      if (nextAction.trim() && !nextActionDate) {
+        throw new Error('Pick the due date and time for the next action');
+      }
+      if (nextActionDate && !nextAction.trim()) {
+        throw new Error('Say what the next action is, or clear its due date');
       }
 
       const payload = {
@@ -258,7 +288,6 @@ export default function AddClientModal({
         callOutcome: saveMode === 'WITH_FOLLOWUP' ? callOutcome : undefined,
         meetingType: saveMode === 'WITH_FOLLOWUP' ? meetingType : undefined,
         keyDiscussionPoints: saveMode === 'WITH_FOLLOWUP' ? keyDiscussionPoints : undefined,
-        remarks,
         nextAction: saveMode === 'WITH_FOLLOWUP' ? nextAction : undefined,
         nextActionDate: saveMode === 'WITH_FOLLOWUP' && nextActionDate ? new Date(nextActionDate).toISOString() : undefined,
         entryDate,
@@ -268,8 +297,8 @@ export default function AddClientModal({
         leadSource,
         referredBy,
         whatsappNumber,
-        siteAddress,
-        state,
+        // A site's city defaults to the client's city
+        sites: sites.map((site) => ({ ...site, city: site.city.trim() || location.trim() })),
         gstin,
         existingClientId: selectedExistingId,
         clientCode: selectedExistingId ? undefined : clientCode,
@@ -497,7 +526,7 @@ export default function AddClientModal({
                   placeholder="e.g. Cipla Laboratories Ltd"
                   value={clientName}
                   onChange={(e) => {
-                    setClientName(e.target.value);
+                    setClientName(capitalizeWords(e.target.value));
                     if (selectedExistingId) setSelectedExistingId(null);
                   }}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
@@ -597,7 +626,7 @@ export default function AddClientModal({
                       type="text"
                       placeholder="Enter new industry segment"
                       value={customIndustry}
-                      onChange={(e) => setCustomIndustry(e.target.value)}
+                      onChange={(e) => setCustomIndustry(capitalizeWords(e.target.value))}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();
@@ -626,7 +655,7 @@ export default function AddClientModal({
                   type="text"
                   placeholder="e.g. Dr. Vivek Joshi"
                   value={contactPerson}
-                  onChange={(e) => setContactPerson(e.target.value)}
+                  onChange={(e) => setContactPerson(capitalizeWords(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
@@ -639,7 +668,7 @@ export default function AddClientModal({
                   type="text"
                   placeholder="e.g. Pithampur"
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
+                  onChange={(e) => setLocation(capitalizeWords(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
@@ -649,17 +678,21 @@ export default function AddClientModal({
                   Mobile *
                 </label>
                 <input id="modals-AddClientModal-field-8"
-                  type="text"
-                  placeholder="e.g. +91 98930 11223"
+                  type="tel"
+                  inputMode="numeric"
+                  placeholder="10 digits, e.g. 9893011223"
                   value={mobileNumber}
-                  onChange={(e) => setMobileNumber(e.target.value)}
+                  onChange={(e) => setMobileNumber(mobileInput(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
+                {mobileNumber && mobileNumber.length !== 10 && (
+                  <p className="text-[11px] text-amber-700 mt-1">{mobileNumber.length}/10 digits</p>
+                )}
               </div>
 
               <div className="md:col-span-2">
                 <label htmlFor="modals-AddClientModal-field-9" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Email
+                  Email *
                 </label>
                 <input id="modals-AddClientModal-field-9"
                   type="email"
@@ -691,7 +724,7 @@ export default function AddClientModal({
                   type="text"
                   placeholder="e.g. 25 m3/hr Demineralization & UF System"
                   value={clientRequirement}
-                  onChange={(e) => setClientRequirement(e.target.value)}
+                  onChange={(e) => setClientRequirement(capitalizeFirst(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   required={mode === 'existing'}
                 />
@@ -722,20 +755,11 @@ export default function AddClientModal({
                 </div>
 
                 <div>
-                  <label htmlFor="modals-AddClientModal-field-12" className="block text-xs font-semibold text-slate-700 mb-1">
-                    Stage
-                  </label>
-                  <select id="modals-AddClientModal-field-12"
-                    value={stageOfLead}
-                    onChange={(e) => setStageOfLead(e.target.value)}
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                  >
-                    {ENQUIRY_STAGES.filter((s) => ['NEW', 'PROPOSAL', 'NEGOTIATION'].includes(s)).map((s) => (
-                      <option key={s} value={s}>
-                        {stageLabel(s)}
-                      </option>
-                    ))}
-                  </select>
+                  <span className="block text-xs font-semibold text-slate-700 mb-1">Stage</span>
+                  {/* Every new requirement starts as an Enquiry; it moves on with the quotation and order */}
+                  <p className="w-full border border-slate-200 bg-slate-50 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700">
+                    {stageLabel(stageOfLead)}
+                  </p>
                 </div>
               </div>
 
@@ -745,7 +769,7 @@ export default function AddClientModal({
                   rows={2}
                   placeholder="Capacity, raw water quality, scope..."
                   value={requirementDetails}
-                  onChange={(e) => setRequirementDetails(e.target.value)}
+                  onChange={(e) => setRequirementDetails(capitalizeFirst(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
@@ -787,7 +811,7 @@ export default function AddClientModal({
                     type="text"
                     placeholder="e.g. Commercial negotiation held"
                     value={callOutcome}
-                    onChange={(e) => setCallOutcome(e.target.value)}
+                    onChange={(e) => setCallOutcome(capitalizeFirst(e.target.value))}
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                   />
                 </div>
@@ -810,27 +834,14 @@ export default function AddClientModal({
 
               <div>
                 <label htmlFor="modals-AddClientModal-field-17" className="block text-xs font-semibold text-slate-700 mb-1">
-                  What was discussed
+                  Main Discussion Points
                 </label>
                 <textarea id="modals-AddClientModal-field-17"
-                  rows={2}
-                  placeholder="Summary of discussion, raw water specs, delivery expectations..."
+                  rows={3}
+                  placeholder="What was discussed and any remarks: raw water specs, delivery expectations, competitors, urgency..."
                   value={keyDiscussionPoints}
-                  onChange={(e) => setKeyDiscussionPoints(e.target.value)}
+                  onChange={(e) => setKeyDiscussionPoints(capitalizeFirst(e.target.value))}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="modals-AddClientModal-field-18" className="block text-xs font-semibold text-slate-700 mb-1">
-                  Remarks
-                </label>
-                <input id="modals-AddClientModal-field-18"
-                  type="text"
-                  placeholder="Special instructions, competitor details, urgency..."
-                  value={remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -850,7 +861,7 @@ export default function AddClientModal({
                   type="text"
                   placeholder="e.g. Submit revised proposal with PLC automation option"
                   value={nextAction}
-                  onChange={(e) => setNextAction(e.target.value)}
+                  onChange={(e) => setNextAction(capitalizeFirst(e.target.value))}
                   className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
                 />
               </div>
@@ -869,78 +880,110 @@ export default function AddClientModal({
             </div>
           </div>
 
-          {/* Collapsible Additional Details */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <button
-              type="button"
-              onClick={() => setShowAdvanced(!showAdvanced)}
-              className="w-full px-4 py-2.5 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
-            >
-              <span>More details (optional)</span>
-              {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-            </button>
-
-            {showAdvanced && (
-              <div className="p-4 bg-white grid grid-cols-1 md:grid-cols-3 gap-3 border-t border-slate-200">
-                <div>
-                  <label htmlFor="modals-AddClientModal-field-21" className="block text-[11px] font-semibold text-slate-600 mb-1">Client Type</label>
-                  <select id="modals-AddClientModal-field-21"
-                    value={clientType}
-                    onChange={(e) => setClientType(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  >
-                    <option value="End User">End User</option>
-                    <option value="OEM / EPC Contractor">OEM / EPC Contractor</option>
-                    <option value="Consultant">Consultant</option>
-                    <option value="Trader">Trader</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label htmlFor="modals-AddClientModal-field-22" className="block text-[11px] font-semibold text-slate-600 mb-1">Contact Designation</label>
-                  <input id="modals-AddClientModal-field-22"
-                    type="text"
-                    placeholder="e.g. Plant Head"
-                    value={contactDesignation}
-                    onChange={(e) => setContactDesignation(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="modals-AddClientModal-field-23" className="block text-[11px] font-semibold text-slate-600 mb-1">GSTIN Number</label>
-                  <input id="modals-AddClientModal-field-23"
-                    type="text"
-                    placeholder="e.g. 27AABCT8899K1Z5"
-                    value={gstin}
-                    onChange={(e) => setGstin(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs uppercase"
-                  />
-                </div>
-
-                <div className="md:col-span-2">
-                  <label htmlFor="modals-AddClientModal-field-24" className="block text-[11px] font-semibold text-slate-600 mb-1">Site Address</label>
-                  <input id="modals-AddClientModal-field-24"
-                    type="text"
-                    placeholder="Plot / MIDC Area..."
-                    value={siteAddress}
-                    onChange={(e) => setSiteAddress(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
-
-                <div>
-                  <label htmlFor="modals-AddClientModal-field-25" className="block text-[11px] font-semibold text-slate-600 mb-1">State</label>
-                  <input id="modals-AddClientModal-field-25"
-                    type="text"
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                    className="w-full border border-slate-300 rounded px-2 py-1.5 text-xs"
-                  />
-                </div>
+          {/* Client details: all required for a new client except the GSTIN */}
+          {!selectedExistingId && mode === 'new' && (
+          <div>
+            <div className="border-b border-slate-200 pb-2 mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-navy-900">More Details</h4>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="modals-AddClientModal-field-21" className="block text-xs font-semibold text-slate-700 mb-1">Client Type *</label>
+                <select id="modals-AddClientModal-field-21"
+                  value={clientType}
+                  onChange={(e) => setClientType(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                >
+                  <option value="End User">End User</option>
+                  <option value="OEM / EPC Contractor">OEM / EPC Contractor</option>
+                  <option value="Consultant">Consultant</option>
+                  <option value="Trader">Trader</option>
+                </select>
               </div>
-            )}
+
+              <div>
+                <label htmlFor="modals-AddClientModal-field-22" className="block text-xs font-semibold text-slate-700 mb-1">Contact Designation *</label>
+                <input id="modals-AddClientModal-field-22"
+                  type="text"
+                  placeholder="e.g. Plant Head"
+                  value={contactDesignation}
+                  onChange={(e) => setContactDesignation(capitalizeWords(e.target.value))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="modals-AddClientModal-field-23" className="block text-xs font-semibold text-slate-700 mb-1">
+                  GSTIN Number <span className="font-normal text-slate-500">(optional)</span>
+                </label>
+                <input id="modals-AddClientModal-field-23"
+                  type="text"
+                  placeholder="e.g. 27AABCT8899K1Z5"
+                  value={gstin}
+                  maxLength={15}
+                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs uppercase focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Sites: a client can have plants in several places and states */}
+            <div className="mt-4 space-y-2">
+              <span className="block text-xs font-semibold text-slate-700">Sites *</span>
+              {sites.map((site, i) => {
+                const update = (patch: Partial<typeof site>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+                return (
+                  <div key={i} className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2 items-start rounded-xl border border-slate-200 p-2.5">
+                    <input
+                      type="text"
+                      aria-label={`Site ${i + 1} address`}
+                      placeholder="Site address: Plot / MIDC area..."
+                      value={site.address}
+                      onChange={(e) => update({ address: capitalizeWords(e.target.value) })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      aria-label={`Site ${i + 1} city`}
+                      placeholder={location || 'City'}
+                      value={site.city}
+                      onChange={(e) => update({ city: capitalizeWords(e.target.value) })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    />
+                    <select
+                      aria-label={`Site ${i + 1} state`}
+                      value={site.state}
+                      onChange={(e) => update({ state: e.target.value })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    >
+                      <option value="">State...</option>
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setSites(sites.filter((_, j) => j !== i))}
+                      disabled={sites.length === 1}
+                      aria-label={`Remove site ${i + 1}`}
+                      className="p-2 text-slate-500 hover:text-rose-600 disabled:opacity-30"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSites([...sites, { address: '', city: '', state: sites[sites.length - 1]?.state || '' }])}
+                className="text-sky-700 hover:text-sky-900 text-xs font-semibold flex items-center gap-1"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add another site
+              </button>
+            </div>
           </div>
+          )}
         </div>
 
         {/* Modal Actions */}
@@ -953,28 +996,22 @@ export default function AddClientModal({
             Cancel
           </button>
 
-          <div className="w-full md:w-auto flex items-center space-x-3">
+          <div className="w-full md:w-auto flex flex-col md:flex-row items-center gap-2 md:gap-3">
+            <span className="text-[11px] text-slate-500">
+              {hasFollowUp ? 'Saves with the discussion and follow-up' : 'No follow-up filled in: saves without one'}
+            </span>
             <button
               type="button"
               disabled={loading}
-              onClick={() => handleSubmit('CLIENT_ONLY')}
-              className="flex-1 md:flex-none border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold px-4 py-2 rounded-xl transition"
-            >
-              {mode === 'existing' ? 'Save Requirement' : 'Save Client'}
-            </button>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => handleSubmit('WITH_FOLLOWUP')}
-              className="flex-1 md:flex-none bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold px-5 py-2 rounded-xl shadow-sm transition flex items-center justify-center space-x-1.5"
+              onClick={handleSubmit}
+              className="w-full md:w-auto bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold px-6 py-2 rounded-xl shadow-sm transition flex items-center justify-center space-x-1.5 disabled:opacity-60"
             >
               {loading ? (
                 <span>Saving...</span>
               ) : (
                 <>
                   <Save className="h-4 w-4" />
-                  <span>Save with Follow-up</span>
+                  <span>Save</span>
                 </>
               )}
             </button>

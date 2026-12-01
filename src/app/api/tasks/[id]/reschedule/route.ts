@@ -21,12 +21,11 @@ export async function PATCH(
     const body = await readJson(request);
     const { newDueDateTime, reason } = body;
 
-    if (!newDueDateTime || !reason || reason.trim().length === 0) {
-      return NextResponse.json(
-        { error: 'New due date/time and a valid reason are required for rescheduling' },
-        { status: 400 }
-      );
+    if (!newDueDateTime) {
+      return NextResponse.json({ error: 'Pick the new date and time' }, { status: 400 });
     }
+    // No reason is asked for any more; the original and new dates are what is shown
+    const note = typeof reason === 'string' && reason.trim() ? reason.trim() : 'Rescheduled';
 
     if (!validDateInput(newDueDateTime)) return NextResponse.json({ error: 'Enter a valid due date and time' }, { status: 400 });
     const task = await prisma.task.findUnique({ where: { id } });
@@ -42,7 +41,7 @@ export async function PATCH(
           taskId: id,
           previousDueDateTime: current.dueDateTime,
           newDueDateTime: new Date(newDueDateTime),
-          reason: reason.trim(),
+          reason: note,
           rescheduledById: user.id,
         },
       });
@@ -74,7 +73,7 @@ export async function PATCH(
           details: {
             from: current.dueDateTime.toISOString(),
             to: new Date(newDueDateTime).toISOString(),
-            reason,
+            reason: note,
           },
         },
       });

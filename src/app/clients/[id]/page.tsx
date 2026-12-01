@@ -492,7 +492,7 @@ export default function ClientProfilePage({
             {directorComments.some((n) => n.entityType === 'CLIENT') && (
               <div className="rounded-2xl border border-amber-200 bg-amber-50/40 p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-amber-900">General notes</h3>
+                  <h3 className="text-xs font-bold text-amber-900">General note</h3>
                   <button
                     type="button"
                     onClick={() => {
@@ -506,7 +506,7 @@ export default function ClientProfilePage({
                 </div>
                 {directorComments
                   .filter((n) => n.entityType === 'CLIENT')
-                  .slice(0, 2)
+                  .slice(0, 1)
                   .map((n) => (
                     <NoteItem key={n.id} note={n} tone="amber" compact />
                   ))}
@@ -621,7 +621,7 @@ export default function ClientProfilePage({
                   {client.sites?.map((site: any) => (
                     <div key={site.id} className="p-2.5 bg-slate-50 rounded-xl border border-slate-200">
                       <p className="font-semibold text-slate-800 [overflow-wrap:anywhere]">{site.siteName}</p>
-                      <p className="text-slate-500 text-[11px] mt-0.5">{site.address}, {site.city}</p>
+                      <p className="text-slate-500 text-[11px] mt-0.5">{[site.address, site.city, site.state].filter(Boolean).join(', ')}</p>
                     </div>
                   ))}
                 </div>

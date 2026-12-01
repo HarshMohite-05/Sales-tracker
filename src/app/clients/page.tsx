@@ -101,8 +101,34 @@ export default function ClientsPage() {
     return () => window.removeEventListener('crm:data-changed', reload);
   });
 
-  const withUrgency = useMemo(() => clients.map((c) => ({ ...c, urgency: urgencyOf(c) as Urgency })), [clients]);
+  // Quick filters: whose client it is, industry, state and what needs doing
+  const [ownerFilter, setOwnerFilter] = useState('');
+  const [industryFilter, setIndustryFilter] = useState('');
+  const [stateFilter, setStateFilter] = useState('');
+  const [urgencyFilter, setUrgencyFilter] = useState<'' | Urgency>('');
+  const owners = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const c of clients) if (c.assignedTo?.id) byId.set(c.assignedTo.id, c.assignedTo.name);
+    return [...byId.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  }, [clients]);
+  const industries = useMemo(() => [...new Set(clients.map((c) => c.industrySegment).filter(Boolean))].sort() as string[], [clients]);
+  const states = useMemo(() => [...new Set(clients.map((c) => c.state).filter(Boolean))].sort() as string[], [clients]);
+
+  const withUrgency = useMemo(
+    () =>
+      clients
+        .map((c) => ({ ...c, urgency: urgencyOf(c) as Urgency }))
+        .filter(
+          (c) =>
+            (!ownerFilter || c.assignedTo?.id === ownerFilter) &&
+            (!industryFilter || c.industrySegment === industryFilter) &&
+            (!stateFilter || c.state === stateFilter) &&
+            (!urgencyFilter || c.urgency === urgencyFilter)
+        ),
+    [clients, ownerFilter, industryFilter, stateFilter, urgencyFilter]
+  );
   const clientFilter = useRecordFilters(withUrgency);
+  const quickFilters = [ownerFilter, industryFilter, stateFilter, urgencyFilter].filter(Boolean).length;
 
   const visible = useMemo(() => {
     let list = clientFilter.rows;
@@ -138,8 +164,75 @@ export default function ClientsPage() {
           </button>
         </div>
 
-        <div className="flex justify-end">
-          <button type="button" onClick={() => setSortBy(sortBy === 'attention' ? 'recent' : 'attention')} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {userRole === 'DIRECTOR' && owners.length > 0 && (
+            <select
+              aria-label="Salesperson"
+              value={ownerFilter}
+              onChange={(e) => setOwnerFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            >
+              <option value="">All salespeople</option>
+              {owners.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {id === userId ? `Me (${name})` : name}
+                </option>
+              ))}
+            </select>
+          )}
+          <select
+            aria-label="Industry"
+            value={industryFilter}
+            onChange={(e) => setIndustryFilter(e.target.value)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          >
+            <option value="">All industries</option>
+            {industries.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+          {states.length > 0 && (
+            <select
+              aria-label="State"
+              value={stateFilter}
+              onChange={(e) => setStateFilter(e.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            >
+              <option value="">All states</option>
+              {states.map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          )}
+          <select
+            aria-label="Follow-up status"
+            value={urgencyFilter}
+            onChange={(e) => setUrgencyFilter(e.target.value as '' | Urgency)}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500"
+          >
+            <option value="">Any follow-up status</option>
+            <option value="overdue">Overdue follow-up</option>
+            <option value="today">Follow-up today</option>
+            <option value="upcoming">Follow-up upcoming</option>
+            <option value="nostep">No next step</option>
+            <option value="closed">No open requirements</option>
+          </select>
+          {quickFilters > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setOwnerFilter('');
+                setIndustryFilter('');
+                setStateFilter('');
+                setUrgencyFilter('');
+              }}
+              className="rounded-lg px-2 py-1.5 font-semibold text-slate-500 hover:bg-slate-100"
+            >
+              Clear
+            </button>
+          )}
+          <span className="text-slate-500">{withUrgency.length} shown</span>
+          <button type="button" onClick={() => setSortBy(sortBy === 'attention' ? 'recent' : 'attention')} className="ml-auto inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100">
             <ArrowUpDown className="h-3.5 w-3.5" />{sortBy === 'attention' ? 'Needs attention first' : 'Recently updated'}
           </button>
         </div>

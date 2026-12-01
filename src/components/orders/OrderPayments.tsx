@@ -81,6 +81,13 @@ export default function OrderPayments({ order, onChanged, defaultExpanded = fals
   const invoiceGst = Number(order.invoiceGstAmount || 0);
   const retentionOverdue =
     order.retentionEnabled && order.retentionDueDate && new Date(order.retentionDueDate).getTime() < Date.now();
+  // Shown before the card is opened: everything still to come in, and when the next payment falls due
+  const balance = Math.round((summary.outstanding + summary.notYetDue) * 100) / 100;
+  const nextDue = stages
+    .map((st) => ({ st, r: summary.rows.find((x) => x.stageId === st.id)! }))
+    .filter(({ st, r }) => r.outstanding > 0 && st.dueDate)
+    .sort((a, b) => new Date(a.st.dueDate).getTime() - new Date(b.st.dueDate).getTime())[0];
+  const nextDueOverdue = !!nextDue && isRaised(nextDue.st.dueDate);
 
   // Receipt form: new (optionally for one stage), or editing an existing receipt
   const [receiptForm, setReceiptForm] = useState<{ editing?: any; stageId?: string } | null>(null);
@@ -111,6 +118,19 @@ export default function OrderPayments({ order, onChanged, defaultExpanded = fals
           </span>
           <span className="text-slate-500">
             Due now <strong className={summary.dueNow > 0 ? 'text-rose-700' : 'text-slate-700'}>{formatINR(summary.dueNow)}</strong>
+          </span>
+          <span className="text-slate-500">
+            Balance <strong className={balance > 0 ? 'text-amber-700' : 'text-slate-700'}>{formatINR(balance)}</strong>
+          </span>
+          <span className="text-slate-500">
+            {nextDue ? (
+              <>
+                {nextDueOverdue ? 'Due since ' : 'Due date '}
+                <strong className={nextDueOverdue ? 'text-rose-700' : 'text-slate-800'}>{formatDate(nextDue.st.dueDate)}</strong>
+              </>
+            ) : balance > 0 ? (
+              <>Due date <strong className="text-slate-600">not raised yet</strong></>
+            ) : null}
           </span>
           <StatusBadge status={summary.status} />
           <ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-slate-500 transition-transform group-open/order-payments:rotate-180" />

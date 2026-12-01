@@ -44,10 +44,11 @@ const STAGE_TRIGGER_KEYWORDS: [RegExp, string][] = [
 ];
 
 /**
- * Fixed payment terms, e.g. "Full payment after 30 days": the credit days. Null for an ordinary stage.
+ * Fixed payment terms, e.g. "Full payment after 30 days" or a part, "Payment after 60 days": the credit days.
+ * Null for an ordinary stage.
  */
 export function fixedPaymentTerms(description: string): { days: number } | null {
-  const m = description.trim().match(/^full payment after (\d+) days$/i);
+  const m = description.trim().match(/^(?:full )?payment after (\d+) days$/i);
   return m ? { days: Number(m[1]) } : null;
 }
 

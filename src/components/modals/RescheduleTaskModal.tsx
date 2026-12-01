@@ -24,7 +24,6 @@ export default function RescheduleTaskModal({
   task,
 }: RescheduleTaskModalProps) {
   const [newDueDateTime, setNewDueDateTime] = useState('');
-  const [reason, setReason] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -37,15 +36,11 @@ export default function RescheduleTaskModal({
 
     try {
       if (!newDueDateTime) throw new Error('New deadline date & time is required');
-      if (!reason.trim()) throw new Error('A valid reason is required for rescheduling');
 
       const res = await fetch(`/api/tasks/${task.id}/reschedule`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          newDueDateTime,
-          reason,
-        }),
+        body: JSON.stringify({ newDueDateTime: new Date(newDueDateTime).toISOString() }),
       });
 
       const data = await res.json();
@@ -80,7 +75,7 @@ export default function RescheduleTaskModal({
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs">
-            <p className="text-slate-500 font-medium">Current Deadline:</p>
+            <p className="text-slate-500 font-medium">Current date:</p>
             <p className="font-bold text-slate-800">{formatDateTime(task.dueDateTime)}</p>
             <p className="mt-1 text-slate-600 truncate">{task.description}</p>
           </div>
@@ -96,23 +91,6 @@ export default function RescheduleTaskModal({
               className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-sky-500"
               required
             />
-          </div>
-
-          <div>
-            <label htmlFor="modals-RescheduleTaskModal-field-2" className="block text-xs font-semibold text-slate-700 mb-1">
-              Reason for Rescheduling *
-            </label>
-            <textarea id="modals-RescheduleTaskModal-field-2"
-              rows={3}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Client requested callback on Monday, technical team travelling..."
-              className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-sky-500"
-              required
-            />
-            <span className="text-[10px] text-slate-500">
-              Reason and previous deadline are permanently logged in audit history.
-            </span>
           </div>
 
           <div className="pt-3 border-t border-slate-200 flex justify-end space-x-2">

@@ -447,7 +447,10 @@ function StepRow({ order, step, onChanged }: { order: any; step: any; onChanged:
                 {stageLeft(order, p) > 0 ? ` · ${formatINR(stageLeft(order, p))} to receive` : ' · received'}
               </span>
             ) : (
-              <span className="text-slate-500">Save the delivery &amp; invoice date: the payment is due {creditDays} days after it</span>
+              <span className="text-slate-500">
+                Save the delivery &amp; invoice date: {Number(p.percent) === 100 ? 'the payment' : `${Number(p.percent)}% (${formatINR(p.expectedAmount)})`} is due{' '}
+                {fixedPaymentTerms(p.description)!.days} days after it
+              </span>
             )
           ) : p.dueDate ? (
             <span className="text-emerald-700 font-semibold">
@@ -487,7 +490,16 @@ function StepRow({ order, step, onChanged }: { order: any; step: any; onChanged:
           />
           {isFullPayment && date && creditDays > 0 && (
             <span className="text-sky-700">
-              + {creditDays} days = due on <strong>{formatDate(new Date(new Date(date).getTime() + creditDays * 86400000))}</strong>
+              {raises
+                .map((p) => ({ p, days: fixedPaymentTerms(p.description)?.days ?? 0 }))
+                .filter(({ days }) => days > 0)
+                .map(({ p, days }, i) => (
+                  <span key={p.id}>
+                    {i > 0 && ' · '}
+                    {raises.length > 1 && `${Number(p.percent)}%: `}+ {days} days = due on{' '}
+                    <strong>{formatDate(new Date(new Date(date).getTime() + days * 86400000))}</strong>
+                  </span>
+                ))}
             </span>
           )}
           <button

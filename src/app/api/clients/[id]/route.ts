@@ -44,7 +44,11 @@ export async function GET(
               },
               orderBy: { createdAt: 'desc' },
             },
-            tasks: { where: own ? { assignedSalespersonId: user.id } : {}, orderBy: { dueDateTime: 'asc' } },
+            tasks: {
+              where: own ? { assignedSalespersonId: user.id } : {},
+              include: { rescheduleHistory: { orderBy: { createdAt: 'desc' } } },
+              orderBy: { dueDateTime: 'asc' },
+            },
           },
           orderBy: { createdAt: 'desc' },
         },

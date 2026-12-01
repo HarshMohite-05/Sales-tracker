@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { capitalizeFirst } from '@/lib/textFormat';
 import { X, CheckCircle } from 'lucide-react';
 
 interface CompleteTaskModalProps {
@@ -95,7 +96,7 @@ export default function CompleteTaskModal({
             <textarea id="modals-CompleteTaskModal-field-1"
               rows={3}
               value={completionOutcome}
-              onChange={(e) => setCompletionOutcome(e.target.value)}
+              onChange={(e) => setCompletionOutcome(capitalizeFirst(e.target.value))}
               placeholder="What happened during this follow-up? Summary of client response..."
               className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs focus:ring-2 focus:ring-sky-500"
               required
@@ -124,7 +125,7 @@ export default function CompleteTaskModal({
                 type="text"
                 placeholder="Next action description"
                 value={nextAction}
-                onChange={(e) => setNextAction(e.target.value)}
+                onChange={(e) => setNextAction(capitalizeFirst(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs"
               />
               <input

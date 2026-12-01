@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, Check } from 'lucide-react';
 import { stageLabel } from '@/lib/utils';
+import { capitalizeFirst } from '@/lib/textFormat';
 
 interface LogActivityModalProps {
   isOpen: boolean;
@@ -46,7 +47,7 @@ export default function LogActivityModal({
     setLoading(true);
 
     try {
-      if (!keyPoints.trim()) throw new Error('Key discussion points are required');
+      if (!keyPoints.trim()) throw new Error('Main discussion points are required');
       if (nextAction && !nextActionDate) throw new Error('Next action requires a scheduled date & time');
 
       const res = await fetch('/api/activities', {
@@ -151,19 +152,19 @@ export default function LogActivityModal({
             <input id="modals-LogActivityModal-field-4"
               type="text"
               value={outcome}
-              onChange={(e) => setOutcome(e.target.value)}
+              onChange={(e) => setOutcome(capitalizeFirst(e.target.value))}
               className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs"
               required
             />
           </div>
 
           <div>
-            <label htmlFor="modals-LogActivityModal-field-5" className="block text-xs font-semibold text-slate-700 mb-1">What was discussed *</label>
+            <label htmlFor="modals-LogActivityModal-field-5" className="block text-xs font-semibold text-slate-700 mb-1">Main Discussion Points *</label>
             <textarea id="modals-LogActivityModal-field-5"
               rows={3}
               value={keyPoints}
-              onChange={(e) => setKeyPoints(e.target.value)}
-              placeholder="What was agreed? Technical specifications, timeline, decision makers..."
+              onChange={(e) => setKeyPoints(capitalizeFirst(e.target.value))}
+              placeholder="What was discussed and any remarks: what was agreed, technical specifications, timeline, decision makers..."
               className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs"
               required
             />
@@ -178,7 +179,7 @@ export default function LogActivityModal({
                 type="text"
                 placeholder="Next action (e.g. Call for commercial closure)"
                 value={nextAction}
-                onChange={(e) => setNextAction(e.target.value)}
+                onChange={(e) => setNextAction(capitalizeFirst(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs"
               />
               <input

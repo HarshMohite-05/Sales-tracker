@@ -15,7 +15,7 @@ import {
   Check,
   CalendarClock,
 } from 'lucide-react';
-import { formatDateTime, formatDate, humanize, TIMEZONE } from '@/lib/utils';
+import { formatDateTime, humanize, stageLabel, TIMEZONE } from '@/lib/utils';
 import CompleteTaskModal from '@/components/modals/CompleteTaskModal';
 import RescheduleTaskModal from '@/components/modals/RescheduleTaskModal';
 import { useRecordFilters } from '@/components/ui/RecordFilter';
@@ -188,21 +188,47 @@ function ActivitiesContent() {
                               </span>
                             )}
                           </div>
+                          {task.enquiry && (
+                            <p className="text-[11px] text-slate-500 mt-0.5">
+                              <span className="font-bold tracking-wider text-sky-700">{task.enquiry.enquiryNumber}</span> · {task.enquiry.title}
+                              {task.enquiry.stage && <> · {stageLabel(task.enquiry.stage)}</>}
+                            </p>
+                          )}
                           <p className="text-slate-700 font-medium mt-1">{task.description}</p>
                           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-1">
-                            <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>
-                              {formatDateTime(task.dueDateTime)}
-                            </strong>
+                            {task.rescheduleHistory && task.rescheduleHistory.length > 0 ? (
+                              // Rescheduled: the date first set, and the date it is now
+                              <>
+                                <span>
+                                  Original date:{' '}
+                                  <span className="line-through">
+                                    {formatDateTime(task.rescheduleHistory[task.rescheduleHistory.length - 1].previousDueDateTime)}
+                                  </span>
+                                </span>
+                                <span>
+                                  Rescheduled to:{' '}
+                                  <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>{formatDateTime(task.dueDateTime)}</strong>
+                                  {task.rescheduleHistory.length > 1 && <> ({task.rescheduleHistory.length} times)</>}
+                                </span>
+                              </>
+                            ) : (
+                              <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>
+                                {formatDateTime(task.dueDateTime)}
+                              </strong>
+                            )}
                             <span>{task.assignedSalesperson.name}</span>
-                            {task.completionOutcome && (
-                              <span className="text-emerald-700">{task.completionOutcome}</span>
+                            {task.status === 'COMPLETED' && (
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">
+                                Done{task.completedAt ? ` ${formatDateTime(task.completedAt)}` : ''}
+                              </span>
+                            )}
+                            {task.status === 'CANCELLED' && (
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">Cancelled</span>
                             )}
                           </div>
-
-                          {/* Reschedule provenance note */}
-                          {task.rescheduleHistory && task.rescheduleHistory.length > 0 && (
-                            <p className="text-[10px] text-slate-500 italic mt-1">
-                              Moved {task.rescheduleHistory.length}x: &ldquo;{task.rescheduleHistory[0].reason}&rdquo;
+                          {task.completionOutcome && (
+                            <p className="text-[11px] text-emerald-800 mt-1">
+                              <strong>Outcome:</strong> {task.completionOutcome}
                             </p>
                           )}
                         </div>
@@ -238,21 +264,51 @@ function ActivitiesContent() {
                 <div className="p-8 text-center text-xs text-slate-500">No activities logged yet.</div>
               ) : (
                 activityFilter.rows.map((act) => (
-                  <div key={act.id} className="p-4 text-xs space-y-1">
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-bold text-slate-900 text-xs">{act.client.name}</span>
+                  <div key={act.id} className="p-4 text-xs space-y-1.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px] text-slate-500">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link href={`/clients/${act.client.id}`} className="font-bold text-slate-900 text-xs hover:text-sky-700">
+                          {act.client.name}
+                        </Link>
+                        {act.client.city && <span>{act.client.city}</span>}
                         <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold text-[10px]">
                           {humanize(act.activityType)}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
+                          {humanize(act.discussionType)}
                         </span>
                       </div>
                       <span>{formatDateTime(act.activityDate)} · {act.salesperson.name}</span>
                     </div>
-                    <p className="font-semibold text-slate-800">{act.outcome}</p>
-                    <p className="text-slate-600">{act.keyPoints}</p>
+                    {(act.enquiry || act.contact) && (
+                      <p className="text-[11px] text-slate-500">
+                        {act.enquiry && (
+                          <>
+                            <span className="font-bold tracking-wider text-sky-700">{act.enquiry.enquiryNumber}</span> · {act.enquiry.title}
+                          </>
+                        )}
+                        {act.enquiry && act.contact && ' · '}
+                        {act.contact && (
+                          <>
+                            With {act.contact.name}
+                            {act.contact.mobile && act.contact.mobile !== 'N/A' ? ` (${act.contact.mobile})` : ''}
+                          </>
+                        )}
+                      </p>
+                    )}
+                    <p>
+                      <span className="text-slate-500">Outcome: </span>
+                      <strong className="text-slate-800">{act.outcome}</strong>
+                    </p>
+                    <div>
+                      <span className="text-slate-500">Main discussion points:</span>
+                      <p className="text-slate-700 whitespace-pre-line">{act.keyPoints}</p>
+                      {act.remarks && <p className="text-slate-700 whitespace-pre-line">{act.remarks}</p>}
+                    </div>
                     {act.nextAction && (
                       <p className="text-[11px] text-sky-800 pt-1">
-                        <strong>Next:</strong> {act.nextAction} ({formatDate(act.nextActionDate)})
+                        <strong>Next:</strong> {act.nextAction}
+                        {act.nextActionDate && <> · {formatDateTime(act.nextActionDate)}</>}
                       </p>
                     )}
                   </div>

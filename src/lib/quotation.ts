@@ -192,10 +192,18 @@ export function fixedPaymentText(days: number): string {
 }
 
 /**
- * Fixed payment terms are saved as one 100% stage carrying its credit days.
+ * One part of partial fixed payment terms as text, e.g. "Payment after 60 days" (its percentage is shown before it).
+ */
+export function partFixedPaymentText(days: number): string {
+  return `Payment after ${days} days`;
+}
+
+/**
+ * Fixed payment terms are saved as stages carrying their credit days: one 100% stage for a full payment,
+ * or several parts (e.g. 50% after 30 days, 50% after 60 days) adding up to 100%.
  */
 export function isFixedPayment(stages: unknown): boolean {
-  return Array.isArray(stages) && stages.length === 1 && Number(stages[0]?.creditDays) > 0;
+  return Array.isArray(stages) && stages.length > 0 && stages.every((s: any) => Number(s?.creditDays) > 0);
 }
 
 /**
@@ -203,7 +211,9 @@ export function isFixedPayment(stages: unknown): boolean {
  * or fixed terms as "Full payment after 30 days".
  */
 export function formatPaymentStages(stages: PaymentStage[]): string {
-  return stages.map((s) => (s.creditDays ? s.description : `${s.percent}% ${s.description}`.trim())).join(', ');
+  return stages
+    .map((s) => (s.creditDays && Number(s.percent) === 100 ? s.description : `${s.percent}% ${s.description}`.trim()))
+    .join(', ');
 }
 
 /**
@@ -214,12 +224,29 @@ export function parsePaymentStages(input: unknown): { stages: PaymentStage[] } |
   if (input === undefined || input === null) return { stages: [] };
   if (!Array.isArray(input)) return { error: 'Payment stages are not in the right format' };
 
+  const hasDays = (raw: any) => raw?.creditDays !== undefined && raw?.creditDays !== null && raw?.creditDays !== '';
   // Fixed terms: the full amount, a number of days after Delivery & Invoice Raised
-  if (input.length === 1 && input[0]?.creditDays !== undefined && input[0]?.creditDays !== null) {
+  if (input.length === 1 && hasDays(input[0]) && (input[0]?.percent === undefined || Number(input[0]?.percent) === 100)) {
     const days = Number(input[0].creditDays);
     if (!(Number.isInteger(days) && days > 0 && days <= 365)) return { error: 'Fixed payment: enter the number of days (1 to 365)' };
     return { stages: [{ percent: 100, description: fixedPaymentText(days), creditDays: days }] };
   }
+  // Partial fixed terms: parts of the amount, each a number of days after Delivery & Invoice Raised
+  if (input.length > 0 && input.every(hasDays)) {
+    const parts: PaymentStage[] = [];
+    for (const [i, raw] of input.entries()) {
+      const percent = Number(raw?.percent);
+      const days = Number(raw?.creditDays);
+      if (!(percent > 0 && percent < 100)) return { error: `Partial payment ${i + 1}: enter a percentage between 1 and 99` };
+      if (!(Number.isInteger(days) && days > 0 && days <= 365)) return { error: `Partial payment ${i + 1}: enter the number of days (1 to 365)` };
+      parts.push({ percent: Math.round(percent * 100) / 100, description: partFixedPaymentText(days), creditDays: days });
+    }
+    const total = parts.reduce((sum, p) => sum + p.percent, 0);
+    if (Math.abs(total - 100) > 0.001) return { error: `Partial payments add up to ${total}%. They must add up to 100%.` };
+    if (new Set(parts.map((p) => p.creditDays)).size !== parts.length) return { error: 'Give each partial payment a different number of days' };
+    return { stages: parts };
+  }
+  if (input.some(hasDays)) return { error: 'Payment terms are either stages or fixed days, not both' };
 
   const stages: PaymentStage[] = [];
   for (const [i, raw] of input.entries()) {

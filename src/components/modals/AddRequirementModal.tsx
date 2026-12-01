@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { stageLabel } from '@/lib/utils';
 import { cleanAmountInput, formatAmountInput } from '@/lib/quotation';
 import RequirementTypeField from '@/components/clients/RequirementTypeField';
+import { capitalizeFirst } from '@/lib/textFormat';
 
 interface AddRequirementModalProps {
   onClose: () => void;
@@ -14,15 +15,14 @@ interface AddRequirementModalProps {
   contactId?: string;
 }
 
-// A new requirement starts open; Won/Lost/On hold are set later from its card
-const OPENING_STAGES = ['NEW', 'PROPOSAL', 'NEGOTIATION'];
 
 export default function AddRequirementModal({ onClose, onSuccess, clientId, clientName, contactId }: AddRequirementModalProps) {
   const [title, setTitle] = useState('');
-  const [categories, setCategories] = useState<string[]>(['PLANT']);
+  const [categories, setCategories] = useState<string[]>([]);
   const [categoryOther, setCategoryOther] = useState('');
   const [value, setValue] = useState('');
-  const [stage, setStage] = useState('NEW');
+  // A new requirement always starts at the Enquiry stage
+  const stage = 'NEW';
   const [summary, setSummary] = useState('');
   const [activityType, setActivityType] = useState('CALL');
   const [discussionNotes, setDiscussionNotes] = useState('');
@@ -102,7 +102,7 @@ export default function AddRequirementModal({ onClose, onSuccess, clientId, clie
                 type="text"
                 placeholder="e.g. 15 m3/hr EDI Plant Supply"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => setTitle(capitalizeFirst(e.target.value))}
                 className={input}
                 required
               />
@@ -129,19 +129,13 @@ export default function AddRequirementModal({ onClose, onSuccess, clientId, clie
                 />
               </div>
               <div>
-                <label htmlFor="modals-AddRequirementModal-field-3" className={label}>Stage</label>
-                <select id="modals-AddRequirementModal-field-3" value={stage} onChange={(e) => setStage(e.target.value)} className={input}>
-                  {OPENING_STAGES.map((s) => (
-                    <option key={s} value={s}>
-                      {stageLabel(s)}
-                    </option>
-                  ))}
-                </select>
+                <span className={label}>Stage</span>
+                <p className="border border-slate-200 bg-slate-50 rounded-lg px-2.5 py-1.5 font-semibold text-slate-700">{stageLabel(stage)}</p>
               </div>
             </div>
             <div>
               <label htmlFor="modals-AddRequirementModal-field-4" className={label}>Details (optional)</label>
-              <textarea id="modals-AddRequirementModal-field-4" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} className={input} />
+              <textarea id="modals-AddRequirementModal-field-4" rows={2} value={summary} onChange={(e) => setSummary(capitalizeFirst(e.target.value))} className={input} />
             </div>
           </div>
 
@@ -160,12 +154,12 @@ export default function AddRequirementModal({ onClose, onSuccess, clientId, clie
                 </select>
               </div>
               <div className="col-span-2">
-                <label htmlFor="modals-AddRequirementModal-field-6" className={label}>Notes</label>
+                <label htmlFor="modals-AddRequirementModal-field-6" className={label}>Main Discussion Points</label>
                 <input id="modals-AddRequirementModal-field-6"
                   type="text"
                   placeholder="Leave empty if nothing to log"
                   value={discussionNotes}
-                  onChange={(e) => setDiscussionNotes(e.target.value)}
+                  onChange={(e) => setDiscussionNotes(capitalizeFirst(e.target.value))}
                   className={input}
                 />
               </div>
@@ -180,7 +174,7 @@ export default function AddRequirementModal({ onClose, onSuccess, clientId, clie
                 type="text"
                 placeholder="e.g. Send quotation"
                 value={nextAction}
-                onChange={(e) => setNextAction(e.target.value)}
+                onChange={(e) => setNextAction(capitalizeFirst(e.target.value))}
                 className={`${input} bg-white`}
               />
               <input

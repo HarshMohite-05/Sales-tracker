@@ -9,7 +9,7 @@
 //     NET   = order value before GST
 //     GROSS = order total including GST
 //   Defaults: TDS on NET (CBDT Circular 23/2017: TDS excludes GST shown separately),
-//   retention on GROSS (withheld from the billed amount). Percentages are never assumed:
+//   retention on NET too (a percentage of the order value before GST). Percentages are never assumed:
 //   they are entered on each order.
 // - Payment stages are shares of the order value BEFORE GST (e.g. 30% advance = 30% of the price).
 //   Deductions are spread over the stages by the same percentages.
@@ -34,7 +34,7 @@ export interface DeductionRules {
   retentionBase: DeductionBase;
 }
 
-export const DEFAULT_DEDUCTION_RULES: DeductionRules = { tdsBase: 'NET', retentionBase: 'GROSS' };
+export const DEFAULT_DEDUCTION_RULES: DeductionRules = { tdsBase: 'NET', retentionBase: 'NET' };
 
 export interface DeductionInput {
   netValue: number; // before GST

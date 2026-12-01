@@ -31,14 +31,14 @@ export default function ConvertOrderModal({ isOpen, onClose, onSuccess, quotatio
   const [deliveryDate, setDeliveryDate] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('');
   const [remarks, setRemarks] = useState('');
-  // Usual terms: 2% TDS and 1% retention, held for a year from the PO; all editable on the order
+  // TDS and retention start off; when ticked they suggest the usual 2% TDS and 1% retention held for a year
   const [deductions, setDeductions] = useState<DeductionValues>(() => {
     const due = new Date();
     due.setFullYear(due.getFullYear() + 1);
     return {
-      tdsEnabled: true,
+      tdsEnabled: false,
       tdsPercent: '2',
-      retentionEnabled: true,
+      retentionEnabled: false,
       retentionPercent: '1',
       retentionDueDate: due.toISOString().split('T')[0],
     };

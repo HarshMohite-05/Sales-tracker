@@ -10,6 +10,7 @@ import { parseRequirementTypes } from '@/lib/requirementTypes';
 import { Role, EnquiryCategory, EnquiryStage, ActivityType, DiscussionType, TaskType, TaskPriority, TaskStatus } from '@prisma/client';
 import { nextDocNumber, nextRequirementNumber } from '@/lib/numbering';
 import { checkClientCode } from '@/lib/clientCodeServer';
+import { mobileError } from '@/lib/textFormat';
 
 export async function GET(request: Request) {
   try {
@@ -129,6 +130,7 @@ export async function POST(request: Request) {
       whatsappNumber,
       siteAddress,
       state,
+      sites: sitesInput,
       gstin,
 
       // First requirement's type, value and details
@@ -151,6 +153,34 @@ export async function POST(request: Request) {
     }
 
     if (existingClientId) await assertClientAccess(user, existingClientId);
+
+    // Sites of a new client: one or more, each with an address, city and state (older callers send one address)
+    const sites: { address: string; city: string; state: string }[] = (
+      Array.isArray(sitesInput) ? sitesInput : [{ address: siteAddress, city: location, state }]
+    ).map((site: any) => ({
+      address: String(site?.address ?? '').trim(),
+      city: String(site?.city ?? '').trim() || String(location ?? '').trim(),
+      state: String(site?.state ?? '').trim(),
+    }));
+
+    if (!existingClientId) {
+      // Every detail of a new client is required except the GSTIN
+      const missing = [
+        [contactPerson, 'Enter the contact person'],
+        [location, 'Enter the city'],
+        [emailAddress, 'Enter the email'],
+        [contactDesignation, 'Enter the contact designation'],
+      ].find(([value]) => typeof value !== 'string' || !value.trim());
+      if (missing) return NextResponse.json({ error: missing[1] }, { status: 400 });
+      const mobileProblem = mobileError(mobileNumber, 'Mobile');
+      if (mobileProblem) return NextResponse.json({ error: mobileProblem }, { status: 400 });
+      if (whatsappNumber && mobileError(whatsappNumber)) {
+        return NextResponse.json({ error: mobileError(whatsappNumber, 'WhatsApp number') }, { status: 400 });
+      }
+      if (sites.length === 0 || sites.some((site) => !site.address || !site.city || !site.state)) {
+        return NextResponse.json({ error: 'Enter the address, city and state of every site' }, { status: 400 });
+      }
+    }
 
     // 1. Duplicate detection check
     const possibleDuplicates = await prisma.client.findMany({
@@ -238,8 +268,8 @@ export async function POST(request: Request) {
             clientType,
             gstNumber: gstin,
             city: location,
-            address: siteAddress,
-            state,
+            address: sites[0]?.address,
+            state: sites[0]?.state,
             assignedToId: targetSalespersonId,
             createdById: user.id,
             contacts: {
@@ -255,17 +285,15 @@ export async function POST(request: Request) {
               ],
             },
             sites: {
-              create: [
-                {
-                  siteName: `${clientName} Main Site`,
-                  address: siteAddress || location || 'Site Address',
-                  city: location || 'City',
-                  state: state || 'State',
-                  contactPerson: contactPerson || 'Primary Contact',
-                  mobile: mobileNumber || '',
-                  isPrimary: true,
-                },
-              ],
+              create: sites.map((site, i) => ({
+                siteName: sites.length > 1 ? `${clientName.trim()} Site ${i + 1}` : `${clientName.trim()} Main Site`,
+                address: site.address,
+                city: site.city,
+                state: site.state,
+                contactPerson: contactPerson,
+                mobile: mobileNumber,
+                isPrimary: i === 0,
+              })),
             },
           },
           include: { contacts: true, sites: true },
@@ -338,7 +366,7 @@ export async function POST(request: Request) {
             outcome: callOutcome || 'Discussion recorded',
             discussionType: (meetingType as DiscussionType) || DiscussionType.INTRODUCTORY,
             keyPoints: keyDiscussionPoints || 'Discussion points noted',
-            remarks: remarks || '',
+            remarks: remarks || null,
             activityDate: entryDate ? new Date(entryDate) : new Date(),
             nextAction: nextAction || null,
             nextActionDate: nextActionDate ? new Date(nextActionDate) : null,

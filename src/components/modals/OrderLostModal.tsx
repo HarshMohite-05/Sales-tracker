@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { capitalizeFirst } from '@/lib/textFormat';
 import { X, XCircle } from 'lucide-react';
 
 interface OrderLostModalProps {
@@ -63,7 +64,7 @@ export default function OrderLostModal({ enquiry, clientName, onClose, onSuccess
             <textarea id="modals-OrderLostModal-field-1"
               rows={3}
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => setReason(capitalizeFirst(e.target.value))}
               placeholder="e.g. Client went with another vendor on price"
               className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 focus:ring-2 focus:ring-rose-500"
             />

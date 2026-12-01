@@ -400,7 +400,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Row 1: leads to orders */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8">
           <Kpi
             onClick={() => showDetail('leads')}
             active={detail === 'leads'}
@@ -456,14 +456,17 @@ export default function DashboardPage() {
             note="marked Order Lost"
             loading={firstLoad}
           />
-          <Kpi
-            icon={Percent}
-            tone="green"
-            label="Conversion Rate"
-            value={`${kpis ? pct(kpis.won.value, kpis.enquiryValue.total) : 0}%`}
-            unit="by value"
-            second={`${conversion}% by no.`}
-            note={kpis ? `${kpis.won.count} of ${kpis.leads.total} leads won` : ''}
+          <RatesCard
+            conversion={{
+              value: kpis ? pct(kpis.won.value, kpis.enquiryValue.total) : 0,
+              byNumber: conversion,
+              note: kpis ? `${kpis.won.count} of ${kpis.leads.total} leads won` : '',
+            }}
+            // Win rate: of the requirements decided, how many were won (won ÷ (won + lost))
+            winRate={{
+              value: kpis ? pct(kpis.won.count, kpis.won.count + kpis.lost.count) : 0,
+              note: kpis ? `${kpis.won.count} won · ${kpis.lost.count} lost` : '',
+            }}
             loading={firstLoad}
           />
         </div>
@@ -693,6 +696,49 @@ const TONE: Record<string, { icon: string; ring: string }> = {
     ring: 'hover:border-[#0ca30c]/50',
   },
 };
+
+/** Conversion rate and win rate side by side in one card. */
+function RatesCard({
+  conversion,
+  winRate,
+  loading,
+}: {
+  conversion: { value: number; byNumber: number; note: string };
+  winRate: { value: number; note: string };
+  loading?: boolean;
+}) {
+  const t = TONE.green;
+  const half = (label: string, value: number, unit: string, second: string | null, note: string) => (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className="text-[11px] font-semibold leading-tight text-[var(--text-secondary)]">{label}</span>
+      {loading ? (
+        <span className="mt-1 h-7 w-16 animate-pulse rounded bg-white/10" />
+      ) : (
+        <div className="flex flex-wrap items-baseline gap-x-1.5">
+          <span className="text-2xl font-bold text-[var(--text-primary)]">{value}%</span>
+          <span className="text-[11px] text-[var(--text-muted)]">{unit}</span>
+        </div>
+      )}
+      {second && !loading && <span className="text-sm font-semibold text-[var(--text-primary)]/85">{second}</span>}
+      <span className="mt-auto text-[11px] leading-tight text-[var(--text-muted)]">{note}</span>
+    </div>
+  );
+  return (
+    <div className={`${card} ${t.ring} flex w-full flex-col gap-2 p-3 col-span-2 sm:col-span-3 lg:col-span-2`}>
+      <div className="flex items-center gap-2.5">
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${t.icon}`}>
+          <Percent className="h-4 w-4" />
+        </span>
+        <span className="text-[11px] font-semibold leading-tight text-[var(--text-secondary)]">Conversion &amp; Win Rate</span>
+      </div>
+      <div className="flex flex-1 gap-3">
+        {half('Conversion Rate', conversion.value, 'by value', `${conversion.byNumber}% by no.`, conversion.note)}
+        <span aria-hidden="true" className="w-px self-stretch bg-white/10" />
+        {half('Win Rate', winRate.value, 'won vs lost', null, winRate.note)}
+      </div>
+    </div>
+  );
+}
 
 function Kpi({
   href,

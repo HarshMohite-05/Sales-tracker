@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Building2, FileText, Pin, Send } from 'lucide-react';
+import { FileText, Pencil, Pin, Send } from 'lucide-react';
+import { capitalizeFirst } from '@/lib/textFormat';
 import { formatDateTime, stageLabel } from '@/lib/utils';
 
 interface ClientNotesProps {
@@ -27,8 +28,8 @@ export function noteEnquiryId(note: any, quotations: any[]): string | null {
 }
 
 /**
- * A client's notes: general notes about the client first, then notes on each requirement.
- * Salespeople and directors add notes, choosing whether one is general or for a requirement.
+ * A client's notes: notes on each requirement first, then the client's one general note, which
+ * anyone on the client can edit.
  */
 export default function ClientNotes({
   clientId,
@@ -40,6 +41,7 @@ export default function ClientNotes({
   focusEnquiryId,
   onPosted,
 }: ClientNotesProps) {
+  // Newest first; a client keeps one general note (older ones are folded in when it is next saved)
   const general = notes.filter((n) => n.entityType === 'CLIENT');
   const byEnquiry = new Map<string, any[]>();
   for (const n of notes) {
@@ -64,27 +66,6 @@ export default function ClientNotes({
         isDirector={isDirector}
         onPosted={onPosted}
       />
-
-      {/* General: about the client as a whole, always on top */}
-      <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
-            <Pin className="h-4 w-4 text-amber-600" />
-            General notes
-            <span className="font-normal text-slate-500">· about this client</span>
-          </h3>
-          <span className="text-[11px] font-semibold text-slate-500">{general.length}</span>
-        </div>
-        {general.length === 0 ? (
-          <p className="text-xs text-slate-500">No general notes yet.</p>
-        ) : (
-          <div className="space-y-2">
-            {general.map((n) => (
-              <NoteItem key={n.id} note={n} tone="amber" />
-            ))}
-          </div>
-        )}
-      </section>
 
       {/* Requirement-specific: grouped under each requirement */}
       <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
@@ -141,6 +122,8 @@ export default function ClientNotes({
           </div>
         )}
       </section>
+      {/* General: one note about the client as a whole, editable by anyone on the client */}
+      <GeneralNote clientId={clientId} clientAssignedToId={clientAssignedToId} notes={general} onSaved={onPosted} />
     </div>
   );
 }
@@ -155,17 +138,20 @@ export function NoteItem({ note, tone, compact = false }: { note: any; tone: 'am
           {note.targetSalesperson?.name && <> → {note.targetSalesperson.name}</>}
           {note.entityType === 'QUOTATION' && <> · on the quotation</>}
         </span>
-        <span>{formatDateTime(note.createdAt)}</span>
+        <span>
+          {formatDateTime(note.createdAt)}
+          {note.editedAt && (
+            <> · edited {formatDateTime(note.editedAt)}{note.editedByName ? ` by ${note.editedByName}` : ''}</>
+          )}
+        </span>
       </div>
       <p className={`text-slate-800 mt-1 whitespace-pre-line ${compact ? 'line-clamp-2' : ''}`}>{note.instruction}</p>
     </div>
   );
 }
 
-// Add a note: general (the client) or for one requirement
+// Add a note to one requirement (the client's general note is edited in its own box)
 function NoteComposer({
-  clientId,
-  clientAssignedToId,
   enquiries,
   defaultEnquiryId,
   isDirector,
@@ -178,34 +164,25 @@ function NoteComposer({
   isDirector: boolean;
   onPosted: () => void;
 }) {
-  const [about, setAbout] = useState<'GENERAL' | 'REQUIREMENT'>(defaultEnquiryId ? 'REQUIREMENT' : 'GENERAL');
   const [enquiryId, setEnquiryId] = useState(defaultEnquiryId || enquiries[0]?.id || '');
   const [text, setText] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const enquiry = enquiries.find((e) => e.id === enquiryId);
 
+  if (enquiries.length === 0) return null;
+
   async function post(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!text.trim()) {
-      setError('Write the note');
-      return;
-    }
-    if (about === 'REQUIREMENT' && !enquiry) {
-      setError('Choose the requirement');
-      return;
-    }
+    if (!text.trim()) return setError('Write the note');
+    if (!enquiry) return setError('Choose the requirement');
     setSaving(true);
     try {
       const res = await fetch('/api/comments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          about === 'GENERAL'
-            ? { entityType: 'CLIENT', entityId: clientId, instruction: text.trim(), targetSalespersonId: clientAssignedToId }
-            : { entityType: 'ENQUIRY', entityId: enquiry.id, instruction: text.trim(), targetSalespersonId: enquiry.assignedToId }
-        ),
+        body: JSON.stringify({ entityType: 'ENQUIRY', entityId: enquiry.id, instruction: text.trim(), targetSalespersonId: enquiry.assignedToId }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not post the note');
@@ -217,58 +194,31 @@ function NoteComposer({
     setSaving(false);
   }
 
-  const option = (value: 'GENERAL' | 'REQUIREMENT', label: string, Icon: typeof Building2) => (
-    <button
-      type="button"
-      onClick={() => setAbout(value)}
-      aria-pressed={about === value}
-      disabled={value === 'REQUIREMENT' && enquiries.length === 0}
-      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-semibold transition disabled:opacity-40 ${
-        about === value ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-      }`}
-    >
-      <Icon className="h-3.5 w-3.5" />
-      {label}
-    </button>
-  );
-
   return (
     <form onSubmit={post} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-bold text-sm text-slate-900 mr-auto">Add a note</h3>
-        <div className="flex rounded-xl bg-slate-100 p-1" role="group" aria-label="Note is about">
-          {option('GENERAL', 'General', Building2)}
-          {option('REQUIREMENT', 'Requirement', FileText)}
-        </div>
-      </div>
-      {about === 'REQUIREMENT' && (
-        <select
-          value={enquiryId}
-          onChange={(e) => setEnquiryId(e.target.value)}
-          className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white"
-          aria-label="Requirement"
-        >
-          {enquiries.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.enquiryNumber} · {e.title} · {stageLabel(e.stage)}
-            </option>
-          ))}
-        </select>
-      )}
+      <h3 className="font-bold text-sm text-slate-900">Add a requirement note</h3>
+      <select
+        value={enquiryId}
+        onChange={(e) => setEnquiryId(e.target.value)}
+        className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white"
+        aria-label="Requirement"
+      >
+        {enquiries.map((e) => (
+          <option key={e.id} value={e.id}>
+            {e.enquiryNumber} · {e.title} · {stageLabel(e.stage)}
+          </option>
+        ))}
+      </select>
       <textarea
         rows={3}
         value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder={
-          about === 'GENERAL'
-            ? 'A note about the client as a whole, e.g. payment habits, key contact, standing instructions'
-            : `A note for ${enquiry ? `${enquiry.enquiryNumber} ${enquiry.title}` : 'this requirement'}`
-        }
+        onChange={(e) => setText(capitalizeFirst(e.target.value))}
+        placeholder={`A note for ${enquiry ? `${enquiry.enquiryNumber} ${enquiry.title}` : 'this requirement'}`}
         className="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-sky-500"
       />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] text-slate-500">
-          {about === 'GENERAL' ? 'Shown at the top of Notes for everyone on this client.' : 'Shown under this requirement, and on its card.'}
+          Shown under this requirement, and on its card.
           {isDirector && ' The salesperson responsible is notified.'}
         </p>
         <button
@@ -282,5 +232,108 @@ function NoteComposer({
       </div>
       {error && <p className="font-semibold text-rose-700">{error}</p>}
     </form>
+  );
+}
+
+// The client's one general note: shown, and edited in place
+function GeneralNote({
+  clientId,
+  clientAssignedToId,
+  notes,
+  onSaved,
+}: {
+  clientId: string;
+  clientAssignedToId?: string | null;
+  notes: any[]; // general notes, newest first (normally just one)
+  onSaved: () => void;
+}) {
+  const note = notes[0];
+  // Older clients may still have several general notes: editing shows all of them, saved as one
+  const fullText = notes.map((n) => n.instruction).join('\n\n');
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(fullText);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save() {
+    setError(null);
+    if (!text.trim()) return setError('Write the note');
+    setSaving(true);
+    try {
+      const res = await fetch('/api/comments', {
+        method: note ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          note
+            ? { id: note.id, instruction: text.trim() }
+            : { entityType: 'CLIENT', entityId: clientId, instruction: text.trim(), targetSalespersonId: clientAssignedToId }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save the note');
+      setEditing(false);
+      onSaved();
+    } catch (err: any) {
+      setError(err.message);
+    }
+    setSaving(false);
+  }
+
+  return (
+    <section className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-bold text-sm text-slate-900 flex items-center gap-1.5">
+          <Pin className="h-4 w-4 text-amber-600" />
+          General note
+          <span className="font-normal text-slate-500">· about this client</span>
+        </h3>
+        {!editing && (
+          <button
+            type="button"
+            onClick={() => {
+              setText(fullText);
+              setEditing(true);
+            }}
+            className="flex items-center gap-1 font-semibold text-sky-700 hover:text-sky-900"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            {note ? 'Edit' : 'Add general note'}
+          </button>
+        )}
+      </div>
+      {editing ? (
+        <div className="space-y-2">
+          <textarea
+            rows={4}
+            value={text}
+            onChange={(e) => setText(capitalizeFirst(e.target.value))}
+            placeholder="About the client as a whole, e.g. payment habits, key contact, standing instructions"
+            className="w-full border border-slate-300 rounded-xl px-3 py-2 focus:ring-2 focus:ring-sky-500"
+            autoFocus
+          />
+          {notes.length > 1 && (
+            <p className="text-[11px] text-amber-700">This client had {notes.length} general notes; they are combined into one when you save.</p>
+          )}
+          {error && <p className="font-semibold text-rose-700">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setEditing(false)} className="px-3 py-1.5 font-semibold text-slate-600 hover:text-slate-800">
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="bg-navy-900 hover:bg-navy-800 text-white px-4 py-1.5 rounded-xl font-semibold disabled:opacity-60"
+            >
+              {saving ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+        </div>
+      ) : note ? (
+        <NoteItem note={note} tone="amber" />
+      ) : (
+        <p className="text-slate-500">No general note yet.</p>
+      )}
+    </section>
   );
 }

@@ -65,6 +65,17 @@ export async function POST(request: Request) {
     const target = user.role === Role.DIRECTOR ? targetSalespersonId || null : null;
 
     const comment = await prisma.$transaction(async (tx) => {
+      // A client has one general note: writing it again replaces it
+      if (entityType === 'CLIENT') {
+        const existing = await tx.directorComment.findMany({
+          where: { entityType: 'CLIENT', entityId },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true },
+        });
+        if (existing.length > 0) {
+          return saveGeneralNote(tx, existing.map((n) => n.id), text, user);
+        }
+      }
       const c = await tx.directorComment.create({
         data: {
           entityType,
@@ -95,6 +106,63 @@ export async function POST(request: Request) {
       }
 
       return c;
+    });
+
+    return NextResponse.json({ success: true, comment });
+  } catch (error: any) {
+    return errorResponse(error);
+  }
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/** Keep a client's single general note: the newest is updated with the text, any older ones are folded into it. */
+async function saveGeneralNote(tx: Tx, idsNewestFirst: string[], text: string, user: UserSession) {
+  const [keep, ...older] = idsNewestFirst;
+  if (older.length > 0) await tx.directorComment.deleteMany({ where: { id: { in: older } } });
+  return tx.directorComment.update({
+    where: { id: keep },
+    data: { instruction: text, editedAt: new Date(), editedByName: user.name },
+    include: {
+      director: { select: { id: true, name: true } },
+      targetSalesperson: { select: { id: true, name: true } },
+    },
+  });
+}
+
+// Edit a note. A client's general note can be edited by anyone who can open the client; other notes by
+// their author or a director.
+export async function PATCH(request: Request) {
+  try {
+    const user = await requireAuth();
+    const body = await readJson(request);
+    const text = String(body.instruction ?? '').trim();
+    if (!body.id || !text) return NextResponse.json({ error: 'Write the note' }, { status: 400 });
+
+    const note = await prisma.directorComment.findUnique({ where: { id: String(body.id) } });
+    if (!note || !NOTE_ACCESS[note.entityType]) return NextResponse.json({ error: 'Note not found' }, { status: 404 });
+    await NOTE_ACCESS[note.entityType](user, note.entityId);
+    if (note.entityType !== 'CLIENT' && note.directorId !== user.id && user.role !== Role.DIRECTOR) {
+      return NextResponse.json({ error: 'Only the person who wrote this note or a director can edit it' }, { status: 403 });
+    }
+
+    const comment = await prisma.$transaction(async (tx) => {
+      if (note.entityType === 'CLIENT') {
+        // Saving the general note also folds in any older general notes (their text was shown in the edit box)
+        const others = await tx.directorComment.findMany({
+          where: { entityType: 'CLIENT', entityId: note.entityId, id: { not: note.id } },
+          select: { id: true },
+        });
+        return saveGeneralNote(tx, [note.id, ...others.map((n) => n.id)], text, user);
+      }
+      return tx.directorComment.update({
+        where: { id: note.id },
+        data: { instruction: text, editedAt: new Date(), editedByName: user.name },
+        include: {
+          director: { select: { id: true, name: true } },
+          targetSalesperson: { select: { id: true, name: true } },
+        },
+      });
     });
 
     return NextResponse.json({ success: true, comment });

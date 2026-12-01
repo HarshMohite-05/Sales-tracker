@@ -72,7 +72,7 @@ export default function PaymentRulesSettings() {
       </div>
 
       {picker('TDS is calculated on', 'tdsBase', 'Usually the value before GST, when GST is shown separately on the invoice (CBDT Circular 23/2017).')}
-      {picker('Retention is calculated on', 'retentionBase', 'As per your contracts: often the full billed amount including GST.')}
+      {picker('Retention is calculated on', 'retentionBase', 'Usually the order value before GST.')}
 
       {error && <p className="font-semibold text-rose-700">{error}</p>}
       {message && <p className="font-semibold text-emerald-700">{message}</p>}

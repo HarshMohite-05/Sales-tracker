@@ -697,7 +697,7 @@ model Order {
   tdsAmount        Decimal   @default(0) @db.Decimal(14, 2)
   retentionEnabled Boolean   @default(false)
   retentionPercent Decimal   @default(0) @db.Decimal(5, 2)
-  retentionBase    String    @default("GROSS")
+  retentionBase    String    @default("NET")
   retentionAmount  Decimal   @default(0) @db.Decimal(14, 2)
   retentionDueDate DateTime? // when the withheld retention is due to be paid
   expectedPayment  Decimal   @default(0) @db.Decimal(14, 2) // order total less TDS and retention
@@ -968,6 +968,8 @@ model DirectorComment {
   isAcknowledged      Boolean   @default(false)
   acknowledgedAt      DateTime?
   createdAt           DateTime  @default(now())
+  editedAt            DateTime? // last edited (a client's one general note is edited in place)
+  editedByName        String?
 
   @@index([entityType, entityId])
   @@index([targetSalespersonId])

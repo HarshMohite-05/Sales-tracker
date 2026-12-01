@@ -38,7 +38,7 @@ export async function GET(request: Request) {
         salesperson: { select: { id: true, name: true } },
       },
       orderBy: { activityDate: 'desc' },
-      take: 100,
+      take: 1000,
     });
 
     return NextResponse.json({ activities });

@@ -276,8 +276,17 @@ export default function RequirementCard({
             <>
               <p className={`mt-1 font-semibold ${nextTaskOverdue ? 'text-rose-700' : 'text-slate-500'}`}>
                 {nextTaskOverdue ? 'Overdue · ' : ''}
+                {nextTask.rescheduleHistory?.length > 0 && 'Rescheduled to '}
                 {formatDateTime(nextTask.dueDateTime)}
               </p>
+              {nextTask.rescheduleHistory?.length > 0 && (
+                <p className="text-[11px] text-slate-500">
+                  Original date:{' '}
+                  <span className="line-through">
+                    {formatDateTime(nextTask.rescheduleHistory[nextTask.rescheduleHistory.length - 1].previousDueDateTime)}
+                  </span>
+                </p>
+              )}
               <p className="text-slate-800 mt-0.5">{nextTask.description}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 <button
