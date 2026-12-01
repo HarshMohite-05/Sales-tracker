@@ -1,6 +1,6 @@
 'use client';
 
-import React, { Suspense, useState, useEffect } from 'react';
+import React, { Suspense, useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import LoadError from '@/components/ui/LoadError';
 import AppShell from '@/components/layout/AppShell';
@@ -22,6 +22,15 @@ import { useRecordFilters } from '@/components/ui/RecordFilter';
 import RecordSearch from '@/components/ui/RecordSearch';
 import { EMPTY_FILTERS, presetFilters } from '@/lib/recordFilters';
 
+const HISTORY_KINDS = [
+  { value: '', label: 'Everything', badge: '', style: '' },
+  { value: 'CALL', label: 'Calls & visits', badge: 'Call / visit', style: 'bg-sky-50 text-sky-700' },
+  { value: 'FOLLOW_UP', label: 'Follow-ups set', badge: 'Follow-up set', style: 'bg-indigo-50 text-indigo-700' },
+  { value: 'RESCHEDULE', label: 'Reschedules', badge: 'Rescheduled', style: 'bg-amber-100 text-amber-800' },
+  { value: 'DONE', label: 'Follow-ups done', badge: 'Follow-up closed', style: 'bg-emerald-50 text-emerald-700' },
+  { value: 'CHANGE', label: 'Other changes', badge: 'Change', style: 'bg-violet-50 text-violet-700' },
+];
+
 export default function ActivitiesPage() {
   return <Suspense fallback={<AppShell><p className="p-6 text-xs text-slate-500">Loading follow-ups…</p></AppShell>}><ActivitiesContent /></Suspense>;
 }
@@ -35,7 +44,10 @@ function ActivitiesContent() {
   const [missingEnquiries, setMissingEnquiries] = useState<any[]>([]);
   const [activities, setActivities] = useState<any[]>([]);
   const taskFilter = useRecordFilters(tasks);
-  const activityFilter = useRecordFilters(activities);
+  // Activity history: every call, follow-up, reschedule and change; narrowed by kind here
+  const [historyKind, setHistoryKind] = useState<string>('');
+  const historyRows = useMemo(() => (historyKind ? activities.filter((a) => a.kind === historyKind) : activities), [activities, historyKind]);
+  const activityFilter = useRecordFilters(historyRows);
   const missingFilter = useRecordFilters(missingEnquiries);
   useEffect(() => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(new Date());
@@ -80,11 +92,11 @@ function ActivitiesContent() {
     setLoadError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/activities');
+      const res = await fetch('/api/activities/history');
       if (!res.ok) throw new Error(`Unable to load records (${res.status}). Please try again.`);
       if (res.ok) {
         const data = await res.json();
-        setActivities(data.activities || []);
+        setActivities(data.history || []);
       }
     } catch (error: any) { setLoadError(error.message || 'Connection failed. Please try again.'); }
     setLoading(false);
@@ -197,20 +209,10 @@ function ActivitiesContent() {
                           <p className="text-slate-700 font-medium mt-1">{task.description}</p>
                           <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 mt-1">
                             {task.rescheduleHistory && task.rescheduleHistory.length > 0 ? (
-                              // Rescheduled: the date first set, and the date it is now
-                              <>
-                                <span>
-                                  Original date:{' '}
-                                  <span className="line-through">
-                                    {formatDateTime(task.rescheduleHistory[task.rescheduleHistory.length - 1].previousDueDateTime)}
-                                  </span>
-                                </span>
-                                <span>
-                                  Rescheduled to:{' '}
-                                  <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>{formatDateTime(task.dueDateTime)}</strong>
-                                  {task.rescheduleHistory.length > 1 && <> ({task.rescheduleHistory.length} times)</>}
-                                </span>
-                              </>
+                              <span>
+                                Rescheduled {task.rescheduleHistory.length === 1 ? 'once' : `${task.rescheduleHistory.length} times`} · now{' '}
+                                <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>{formatDateTime(task.dueDateTime)}</strong>
+                              </span>
                             ) : (
                               <strong className={isOverdue ? 'text-rose-600' : 'text-slate-800'}>
                                 {formatDateTime(task.dueDateTime)}
@@ -226,6 +228,35 @@ function ActivitiesContent() {
                               <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">Cancelled</span>
                             )}
                           </div>
+                          {/* Every date this follow-up has had: the original, then each reschedule in order */}
+                          {task.rescheduleHistory && task.rescheduleHistory.length > 0 && (
+                            <ol className="mt-1.5 space-y-0.5 border-l-2 border-amber-200 pl-2.5 text-[11px] text-slate-600">
+                              {[...task.rescheduleHistory].reverse().map((r: any, i: number, list: any[]) => (
+                                <React.Fragment key={r.id}>
+                                  {i === 0 && (
+                                    <li>
+                                      <span className="font-semibold text-slate-700">Original date:</span>{' '}
+                                      <span className="line-through">{formatDateTime(r.previousDueDateTime)}</span>
+                                    </li>
+                                  )}
+                                  <li>
+                                    <span className="font-semibold text-slate-700">
+                                      {list.length === 1 ? 'Rescheduled to' : `Reschedule ${i + 1}:`}
+                                    </span>{' '}
+                                    {list.length > 1 && <>{formatDateTime(r.previousDueDateTime)} → </>}
+                                    <span className={i === list.length - 1 ? 'font-semibold text-slate-900' : 'line-through'}>
+                                      {formatDateTime(r.newDueDateTime)}
+                                    </span>
+                                    <span className="text-slate-500">
+                                      {' '}
+                                      · on {formatDateTime(r.createdAt)}
+                                      {r.rescheduledBy?.name && ` by ${r.rescheduledBy.name}`}
+                                    </span>
+                                  </li>
+                                </React.Fragment>
+                              ))}
+                            </ol>
+                          )}
                           {task.completionOutcome && (
                             <p className="text-[11px] text-emerald-800 mt-1">
                               <strong>Outcome:</strong> {task.completionOutcome}
@@ -258,61 +289,65 @@ function ActivitiesContent() {
               </div>
             )
           ) : (
-            /* Activities History Log */
+            /* Activity history: calls, follow-ups, every reschedule and every change, newest first */
             <div className="divide-y divide-slate-100">
-              {activityFilter.rows.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">No activities logged yet.</div>
+              <div className="flex flex-wrap items-center gap-1.5 p-3 text-xs">
+                {HISTORY_KINDS.map((k) => (
+                  <button
+                    key={k.value}
+                    type="button"
+                    onClick={() => setHistoryKind(k.value)}
+                    aria-pressed={historyKind === k.value}
+                    className={`rounded-lg px-2.5 py-1 font-semibold transition ${
+                      historyKind === k.value ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {k.label}
+                    <span className="ml-1 opacity-75">
+                      {k.value ? activities.filter((a) => a.kind === k.value).length : activities.length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {loading && activities.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">Loading history…</div>
+              ) : activityFilter.rows.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">Nothing here yet.</div>
               ) : (
-                activityFilter.rows.map((act) => (
-                  <div key={act.id} className="p-4 text-xs space-y-1.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px] text-slate-500">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/clients/${act.client.id}`} className="font-bold text-slate-900 text-xs hover:text-sky-700">
-                          {act.client.name}
-                        </Link>
-                        {act.client.city && <span>{act.client.city}</span>}
-                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-semibold text-[10px]">
-                          {humanize(act.activityType)}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
-                          {humanize(act.discussionType)}
+                activityFilter.rows.map((row: any) => {
+                  const kind = HISTORY_KINDS.find((k) => k.value === row.kind);
+                  return (
+                    <div key={row.id} className="p-4 text-xs space-y-1">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px] text-slate-500">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className={`px-1.5 py-0.5 rounded font-semibold text-[10px] ${kind?.style || 'bg-slate-100 text-slate-700'}`}>
+                            {kind?.badge || row.kind}
+                          </span>
+                          {row.clientId ? (
+                            <Link href={`/clients/${row.clientId}`} className="font-bold text-slate-900 text-xs hover:text-sky-700">
+                              {row.clientName}
+                            </Link>
+                          ) : (
+                            row.clientName && <span className="font-bold text-slate-900 text-xs">{row.clientName}</span>
+                          )}
+                        </div>
+                        <span>
+                          {formatDateTime(row.at)} · {row.by}
                         </span>
                       </div>
-                      <span>{formatDateTime(act.activityDate)} · {act.salesperson.name}</span>
+                      <p className="font-semibold text-slate-800">{row.title}</p>
+                      {row.details?.length > 0 && (
+                        <ul className="space-y-0.5 text-slate-600">
+                          {row.details.map((d: string, i: number) => (
+                            <li key={i} className="whitespace-pre-line">
+                              {d}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
-                    {(act.enquiry || act.contact) && (
-                      <p className="text-[11px] text-slate-500">
-                        {act.enquiry && (
-                          <>
-                            <span className="font-bold tracking-wider text-sky-700">{act.enquiry.enquiryNumber}</span> · {act.enquiry.title}
-                          </>
-                        )}
-                        {act.enquiry && act.contact && ' · '}
-                        {act.contact && (
-                          <>
-                            With {act.contact.name}
-                            {act.contact.mobile && act.contact.mobile !== 'N/A' ? ` (${act.contact.mobile})` : ''}
-                          </>
-                        )}
-                      </p>
-                    )}
-                    <p>
-                      <span className="text-slate-500">Outcome: </span>
-                      <strong className="text-slate-800">{act.outcome}</strong>
-                    </p>
-                    <div>
-                      <span className="text-slate-500">Main discussion points:</span>
-                      <p className="text-slate-700 whitespace-pre-line">{act.keyPoints}</p>
-                      {act.remarks && <p className="text-slate-700 whitespace-pre-line">{act.remarks}</p>}
-                    </div>
-                    {act.nextAction && (
-                      <p className="text-[11px] text-sky-800 pt-1">
-                        <strong>Next:</strong> {act.nextAction}
-                        {act.nextActionDate && <> · {formatDateTime(act.nextActionDate)}</>}
-                      </p>
-                    )}
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           )}
