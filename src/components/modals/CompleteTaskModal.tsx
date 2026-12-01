@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { capitalizeFirst } from '@/lib/textFormat';
 import { X, CheckCircle } from 'lucide-react';
+import DateTimeInput from '@/components/ui/DateTimeInput';
 
 interface CompleteTaskModalProps {
   isOpen: boolean;
@@ -128,12 +129,7 @@ export default function CompleteTaskModal({
                 onChange={(e) => setNextAction(capitalizeFirst(e.target.value))}
                 className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs"
               />
-              <input
-                type="datetime-local"
-                value={nextActionDate}
-                onChange={(e) => setNextActionDate(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs"
-              />
+              <DateTimeInput value={nextActionDate} onChange={setNextActionDate} className="bg-white border border-slate-300 rounded px-2.5 py-1.5 text-xs" />
             </div>
           )}
 

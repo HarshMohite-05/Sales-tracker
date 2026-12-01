@@ -6,6 +6,7 @@ import { stageLabel } from '@/lib/utils';
 import { cleanAmountInput, formatAmountInput } from '@/lib/quotation';
 import RequirementTypeField from '@/components/clients/RequirementTypeField';
 import { capitalizeFirst } from '@/lib/textFormat';
+import DateTimeInput from '@/components/ui/DateTimeInput';
 
 interface AddRequirementModalProps {
   onClose: () => void;
@@ -177,12 +178,7 @@ export default function AddRequirementModal({ onClose, onSuccess, clientId, clie
                 onChange={(e) => setNextAction(capitalizeFirst(e.target.value))}
                 className={`${input} bg-white`}
               />
-              <input
-                type="datetime-local"
-                value={nextActionDate}
-                onChange={(e) => setNextActionDate(e.target.value)}
-                className={`${input} bg-white`}
-              />
+              <DateTimeInput value={nextActionDate} onChange={setNextActionDate} className={`${input} bg-white`} />
             </div>
           </div>
 

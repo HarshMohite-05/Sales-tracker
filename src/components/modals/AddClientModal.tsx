@@ -9,6 +9,7 @@ import { stageLabel } from '@/lib/utils';
 import { INDIAN_STATES } from '@/lib/indianStates';
 import { capitalizeFirst, capitalizeWords, mobileError, mobileInput } from '@/lib/textFormat';
 import { suggestClientCode, normalizeClientCode, clientCodeError } from '@/lib/clientCode';
+import DateTimeInput from '@/components/ui/DateTimeInput';
 
 interface AddClientModalProps {
   isOpen: boolean;
@@ -975,12 +976,7 @@ export default function AddClientModal({
                 <label htmlFor="modals-AddClientModal-field-20" className="block text-xs font-semibold text-slate-700 mb-1">
                   Due Date & Time
                 </label>
-                <input id="modals-AddClientModal-field-20"
-                  type="datetime-local"
-                  value={nextActionDate}
-                  onChange={(e) => setNextActionDate(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                />
+                <DateTimeInput id="modals-AddClientModal-field-20" value={nextActionDate} onChange={setNextActionDate} className="bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none" />
               </div>
             </div>
           </div>

@@ -11,6 +11,7 @@ import QuotationTerms from '@/components/quotations/QuotationTerms';
 import QuotationRevisions from '@/components/quotations/QuotationRevisions';
 import QuotationActions from '@/components/quotations/QuotationActions';
 import { NoteItem } from '@/components/clients/ClientNotes';
+import DateTimeInput from '@/components/ui/DateTimeInput';
 
 // Main path of a deal; LOST and ON_HOLD are shown as side states
 const PIPELINE = ['NEW', 'PROPOSAL', 'NEGOTIATION', 'WON'];
@@ -338,12 +339,7 @@ export default function RequirementCard({
                 className="w-full border border-slate-300 rounded px-2 py-1 bg-white"
               />
               <div className="flex gap-1.5">
-                <input
-                  type="datetime-local"
-                  value={followUpDate}
-                  onChange={(e) => setFollowUpDate(e.target.value)}
-                  className="flex-1 min-w-0 border border-slate-300 rounded px-2 py-1 bg-white"
-                />
+                <DateTimeInput value={followUpDate} onChange={setFollowUpDate} className="border border-slate-300 rounded px-2 py-1 bg-white" />
                 <select
                   value={followUpType}
                   onChange={(e) => setFollowUpType(e.target.value)}
