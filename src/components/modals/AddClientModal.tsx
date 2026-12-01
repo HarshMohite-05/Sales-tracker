@@ -706,6 +706,111 @@ export default function AddClientModal({
             )}
           </div>
 
+          {/* Client details: all required for a new client except the GSTIN */}
+          {!selectedExistingId && mode === 'new' && (
+          <div>
+            <div className="border-b border-slate-200 pb-2 mb-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-navy-900">More Details</h4>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="modals-AddClientModal-field-21" className="block text-xs font-semibold text-slate-700 mb-1">Client Type *</label>
+                <select id="modals-AddClientModal-field-21"
+                  value={clientType}
+                  onChange={(e) => setClientType(e.target.value)}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                >
+                  <option value="End User">End User</option>
+                  <option value="OEM / EPC Contractor">OEM / EPC Contractor</option>
+                  <option value="Consultant">Consultant</option>
+                  <option value="Trader">Trader</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="modals-AddClientModal-field-22" className="block text-xs font-semibold text-slate-700 mb-1">Contact Designation *</label>
+                <input id="modals-AddClientModal-field-22"
+                  type="text"
+                  placeholder="e.g. Plant Head"
+                  value={contactDesignation}
+                  onChange={(e) => setContactDesignation(capitalizeWords(e.target.value))}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="modals-AddClientModal-field-23" className="block text-xs font-semibold text-slate-700 mb-1">
+                  GSTIN Number <span className="font-normal text-slate-500">(optional)</span>
+                </label>
+                <input id="modals-AddClientModal-field-23"
+                  type="text"
+                  placeholder="e.g. 27AABCT8899K1Z5"
+                  value={gstin}
+                  maxLength={15}
+                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs uppercase focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Sites: a client can have plants in several places and states */}
+            <div className="mt-4 space-y-2">
+              <span className="block text-xs font-semibold text-slate-700">Sites *</span>
+              {sites.map((site, i) => {
+                const update = (patch: Partial<typeof site>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+                return (
+                  <div key={i} className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2 items-start rounded-xl border border-slate-200 p-2.5">
+                    <input
+                      type="text"
+                      aria-label={`Site ${i + 1} address`}
+                      placeholder="Site address: Plot / MIDC area..."
+                      value={site.address}
+                      onChange={(e) => update({ address: capitalizeWords(e.target.value) })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      aria-label={`Site ${i + 1} city`}
+                      placeholder={location || 'City'}
+                      value={site.city}
+                      onChange={(e) => update({ city: capitalizeWords(e.target.value) })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    />
+                    <select
+                      aria-label={`Site ${i + 1} state`}
+                      value={site.state}
+                      onChange={(e) => update({ state: e.target.value })}
+                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-sky-500 focus:outline-none"
+                    >
+                      <option value="">State...</option>
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setSites(sites.filter((_, j) => j !== i))}
+                      disabled={sites.length === 1}
+                      aria-label={`Remove site ${i + 1}`}
+                      className="p-2 text-slate-500 hover:text-rose-600 disabled:opacity-30"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSites([...sites, { address: '', city: '', state: sites[sites.length - 1]?.state || '' }])}
+                className="text-sky-700 hover:text-sky-900 text-xs font-semibold flex items-center gap-1"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add another site
+              </button>
+            </div>
+          </div>
+          )}
+
           {/* Section B: New Requirement (optional for a new client) */}
           <div>
             <div className="border-b border-slate-200 pb-2 mb-3">
@@ -880,110 +985,6 @@ export default function AddClientModal({
             </div>
           </div>
 
-          {/* Client details: all required for a new client except the GSTIN */}
-          {!selectedExistingId && mode === 'new' && (
-          <div>
-            <div className="border-b border-slate-200 pb-2 mb-3">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-navy-900">More Details</h4>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label htmlFor="modals-AddClientModal-field-21" className="block text-xs font-semibold text-slate-700 mb-1">Client Type *</label>
-                <select id="modals-AddClientModal-field-21"
-                  value={clientType}
-                  onChange={(e) => setClientType(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                >
-                  <option value="End User">End User</option>
-                  <option value="OEM / EPC Contractor">OEM / EPC Contractor</option>
-                  <option value="Consultant">Consultant</option>
-                  <option value="Trader">Trader</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="modals-AddClientModal-field-22" className="block text-xs font-semibold text-slate-700 mb-1">Contact Designation *</label>
-                <input id="modals-AddClientModal-field-22"
-                  type="text"
-                  placeholder="e.g. Plant Head"
-                  value={contactDesignation}
-                  onChange={(e) => setContactDesignation(capitalizeWords(e.target.value))}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label htmlFor="modals-AddClientModal-field-23" className="block text-xs font-semibold text-slate-700 mb-1">
-                  GSTIN Number <span className="font-normal text-slate-500">(optional)</span>
-                </label>
-                <input id="modals-AddClientModal-field-23"
-                  type="text"
-                  placeholder="e.g. 27AABCT8899K1Z5"
-                  value={gstin}
-                  maxLength={15}
-                  onChange={(e) => setGstin(e.target.value.toUpperCase())}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs uppercase focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            {/* Sites: a client can have plants in several places and states */}
-            <div className="mt-4 space-y-2">
-              <span className="block text-xs font-semibold text-slate-700">Sites *</span>
-              {sites.map((site, i) => {
-                const update = (patch: Partial<typeof site>) => setSites(sites.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-                return (
-                  <div key={i} className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2 items-start rounded-xl border border-slate-200 p-2.5">
-                    <input
-                      type="text"
-                      aria-label={`Site ${i + 1} address`}
-                      placeholder="Site address: Plot / MIDC area..."
-                      value={site.address}
-                      onChange={(e) => update({ address: capitalizeWords(e.target.value) })}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      aria-label={`Site ${i + 1} city`}
-                      placeholder={location || 'City'}
-                      value={site.city}
-                      onChange={(e) => update({ city: capitalizeWords(e.target.value) })}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                    />
-                    <select
-                      aria-label={`Site ${i + 1} state`}
-                      value={site.state}
-                      onChange={(e) => update({ state: e.target.value })}
-                      className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs bg-white focus:ring-2 focus:ring-sky-500 focus:outline-none"
-                    >
-                      <option value="">State...</option>
-                      {INDIAN_STATES.map((st) => (
-                        <option key={st} value={st}>{st}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => setSites(sites.filter((_, j) => j !== i))}
-                      disabled={sites.length === 1}
-                      aria-label={`Remove site ${i + 1}`}
-                      className="p-2 text-slate-500 hover:text-rose-600 disabled:opacity-30"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => setSites([...sites, { address: '', city: '', state: sites[sites.length - 1]?.state || '' }])}
-                className="text-sky-700 hover:text-sky-900 text-xs font-semibold flex items-center gap-1"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add another site
-              </button>
-            </div>
-          </div>
-          )}
         </div>
 
         {/* Modal Actions */}
